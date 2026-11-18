@@ -118,7 +118,7 @@ function ChangePasswordDialog({ open, onOpenChange }: { open: boolean; onOpenCha
 }
 
 function useStorageInfo() {
-  const [info, setInfo] = useState<{ persisted: boolean | null; usage?: number; quota?: number }>({ persisted: null });
+  const [info, setInfo] = useState<{ persisted: boolean | null; usage?: number | undefined; quota?: number | undefined }>({ persisted: null });
   useEffect(() => {
     (async () => {
       try {

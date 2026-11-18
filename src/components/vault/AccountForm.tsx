@@ -21,8 +21,8 @@ export function AccountForm({
   back,
   onSaved,
 }: {
-  id?: string;
-  defaultCategory?: string;
+  id?: string | undefined;
+  defaultCategory?: string | undefined;
   back: () => void;
   onSaved: (id: string) => void;
 }) {

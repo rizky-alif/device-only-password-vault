@@ -31,7 +31,8 @@ export function randomInt(max: number): number {
   const buf = new Uint32Array(1);
   for (;;) {
     crypto.getRandomValues(buf);
-    if (buf[0] < limit) return buf[0] % max;
+    const v = buf[0] ?? limit;
+    if (v < limit) return v % max;
   }
 }
 
@@ -73,6 +74,6 @@ export function passwordStrength(pw: string): Strength {
   let bits = pw.length * Math.log2(Math.max(pool, 1));
   if (repeats) bits *= 0.75;
   const score = (bits < 40 ? 0 : bits < 60 ? 1 : bits < 80 ? 2 : bits < 100 ? 3 : 4) as Strength["score"];
-  const label = ["Very weak", "Weak", "Fair", "Strong", "Very strong"][score];
+  const label = ["Very weak", "Weak", "Fair", "Strong", "Very strong"][score] ?? "Weak";
   return { score: pw.length === 0 ? 0 : score, label: pw.length === 0 ? "Empty" : label, tips };
 }

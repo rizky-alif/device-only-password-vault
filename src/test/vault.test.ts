@@ -52,7 +52,7 @@ describe("vault encryption", () => {
     const v = await setupVault(MASTER);
     await saveAccount(v.dek, input());
     const unlocked = await unlockVault(MASTER);
-    expect(unlocked.accounts[0].password).toBe(SECRET);
+    expect(unlocked.accounts[0]!.password).toBe(SECRET);
     await expect(unlockVault("wrong password 123")).rejects.toBeInstanceOf(WrongPasswordError);
   });
 
@@ -69,9 +69,9 @@ describe("vault encryption", () => {
   it("uses a unique IV for every encryption", async () => {
     const v = await setupVault(MASTER);
     const a = await saveAccount(v.dek, input());
-    const first = (await readRecords())[0].iv;
+    const first = (await readRecords())[0]!.iv;
     await saveAccount(v.dek, input(), a);
-    const second = (await readRecords())[0].iv;
+    const second = (await readRecords())[0]!.iv;
     expect(first).not.toBe(second);
   });
 
@@ -81,7 +81,7 @@ describe("vault encryption", () => {
     await changeMasterPassword(v.meta, MASTER, "a brand new master pw 99");
     await expect(unlockVault(MASTER)).rejects.toBeInstanceOf(WrongPasswordError);
     const u = await unlockVault("a brand new master pw 99");
-    expect(u.accounts[0].password).toBe(SECRET);
+    expect(u.accounts[0]!.password).toBe(SECRET);
   });
 });
 
@@ -97,7 +97,7 @@ describe("backup", () => {
     const ok = await verifyBackup(backup, MASTER);
     expect(ok.accounts).toHaveLength(1);
     await restoreBackup(backup);
-    expect((await unlockVault(MASTER)).accounts[0].name).toBe("Instagram");
+    expect((await unlockVault(MASTER)).accounts[0]!.name).toBe("Instagram");
   });
 
   it("rejects invalid and tampered backups", async () => {
@@ -106,8 +106,8 @@ describe("backup", () => {
     const v = await setupVault(MASTER);
     await saveAccount(v.dek, input());
     const backup = await exportBackup(v.meta);
-    const ct = backup.records[0].ct;
-    backup.records[0].ct = (ct[0] === "A" ? "B" : "A") + ct.slice(1);
+    const ct = backup.records[0]!.ct;
+    backup.records[0]!.ct = (ct[0] === "A" ? "B" : "A") + ct.slice(1);
     await expect(verifyBackup(parseBackup(JSON.stringify(backup)), MASTER)).rejects.toBeInstanceOf(
       InvalidBackupError,
     );

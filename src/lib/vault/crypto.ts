@@ -40,7 +40,7 @@ export function newKdfParams(): KdfParams {
 /** Derive the Key Encryption Key from the Master Password with Argon2id. */
 export async function deriveKek(password: string, kdf: KdfParams): Promise<CryptoKey> {
   if (kdf.name !== "argon2id") throw new Error("Unsupported key derivation function");
-  const raw = await argon2id({
+  const derived = await argon2id({
     password: password.normalize("NFKC"),
     salt: base64ToBytes(kdf.salt),
     memorySize: kdf.memoryKiB,
@@ -49,6 +49,8 @@ export async function deriveKek(password: string, kdf: KdfParams): Promise<Crypt
     hashLength: kdf.hashLength,
     outputType: "binary",
   });
+  const raw = new Uint8Array(derived);
+  derived.fill(0);
   try {
     return await crypto.subtle.importKey("raw", raw, { name: "AES-GCM" }, false, [
       "encrypt",

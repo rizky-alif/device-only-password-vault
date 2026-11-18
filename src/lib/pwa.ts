@@ -18,7 +18,7 @@ function isRefusedContext(): boolean {
   }
   if (inIframe) return true;
   const host = window.location.hostname.toLowerCase();
-  const label = host.split(".")[0];
+  const label = host.split(".")[0] ?? "";
   if (PREVIEW_SUFFIXES.some((s) => host.endsWith(s))) {
     if (PREVIEW_LABEL.test(label)) return true;
     if (label === `project--${PROJECT_ID}-dev`) return true;

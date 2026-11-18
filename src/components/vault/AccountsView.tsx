@@ -32,7 +32,7 @@ export function AccountsView({
         title={category ?? "All Accounts"}
         subtitle={`${accounts.length} saved account${accounts.length === 1 ? "" : "s"}`}
         action={
-          <Button onClick={() => navigate({ name: "form", category: category ?? undefined })}>
+          <Button onClick={() => navigate(category ? { name: "form", category } : { name: "form" })}>
             <Plus /> <span className="hidden sm:inline">Add Account</span>
             <span className="sm:hidden">Add</span>
           </Button>

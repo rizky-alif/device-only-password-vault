@@ -43,7 +43,7 @@ export function AppShell() {
   const { lock } = useVault();
   const [stack, setStack] = useState<View[]>([{ name: "dashboard" }]);
   const [query, setQuery] = useState("");
-  const view = stack[stack.length - 1];
+  const view: View = stack[stack.length - 1] ?? { name: "dashboard" };
 
   const navigate = useCallback((next: View) => {
     setStack((s) => {

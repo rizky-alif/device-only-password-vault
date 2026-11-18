@@ -2,12 +2,12 @@ export type TabName = "dashboard" | "accounts" | "favorites" | "categories" | "g
 
 export type View =
   | { name: "dashboard" }
-  | { name: "accounts"; category?: string | null }
+  | { name: "accounts"; category?: string | null | undefined }
   | { name: "favorites" }
   | { name: "categories" }
   | { name: "generator" }
   | { name: "settings" }
   | { name: "detail"; id: string }
-  | { name: "form"; id?: string; category?: string };
+  | { name: "form"; id?: string | undefined; category?: string | undefined };
 
 export type Navigate = (view: View) => void;

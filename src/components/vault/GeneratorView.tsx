@@ -59,7 +59,7 @@ export function GeneratorView() {
             max={64}
             step={1}
             value={[opts.length]}
-            onValueChange={([v]) => setOpts((o) => ({ ...o, length: v }))}
+            onValueChange={([v]) => setOpts((o) => ({ ...o, length: v ?? o.length }))}
             aria-label="Password length"
           />
         </div>
