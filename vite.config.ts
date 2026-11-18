@@ -8,6 +8,7 @@
 // hosting already compresses at the edge.
 // You can pass additional config via defineConfig({ vite: { ... }, etc... }) if needed.
 import { defineConfig } from "@lovable.dev/vite-tanstack-config";
+import { VitePWA } from "vite-plugin-pwa";
 
 export default defineConfig({
   tanstackStart: {
@@ -15,4 +16,39 @@ export default defineConfig({
     // nitro/vite builds from this
     server: { entry: "server" },
   },
+  plugins: [
+    // Offline support: precache built app files only (never vault data). Registration happens
+    // solely in src/lib/pwa.ts, which refuses dev and Lovable preview hosts.
+    VitePWA({
+      strategies: "generateSW",
+      filename: "sw.js",
+      registerType: "autoUpdate",
+      injectRegister: null,
+      manifest: false,
+      devOptions: { enabled: false },
+      workbox: {
+        globPatterns: ["**/*.{js,css,woff,woff2,png,svg,ico,webmanifest}"],
+        navigateFallback: null,
+        cleanupOutdatedCaches: true,
+        clientsClaim: true,
+        skipWaiting: true,
+        runtimeCaching: [
+          {
+            // HTML pages: always try the network first, fall back to the last copy when offline.
+            urlPattern: ({ request, url }) =>
+              request.mode === "navigate" &&
+              url.origin === self.location.origin &&
+              !url.pathname.startsWith("/~oauth") &&
+              !url.pathname.startsWith("/api/"),
+            handler: "NetworkFirst",
+            options: {
+              cacheName: "pages",
+              networkTimeoutSeconds: 4,
+              expiration: { maxEntries: 5 },
+            },
+          },
+        ],
+      },
+    }),
+  ],
 });
