@@ -41,16 +41,6 @@ async function unregisterOurWorker() {
   );
 }
 
-/** Make sure the start page is in the offline page cache right after install. */
-async function warmStartPage() {
-  try {
-    const cache = await caches.open("pages");
-    if (!(await cache.match("/"))) await cache.add(new Request("/", { credentials: "same-origin" }));
-  } catch {
-    /* best effort */
-  }
-}
-
 export async function setupServiceWorker() {
   if (typeof window === "undefined" || !("serviceWorker" in navigator)) return;
   try {
@@ -61,8 +51,12 @@ export async function setupServiceWorker() {
     const { registerSW } = await import("virtual:pwa-register");
     registerSW({
       immediate: true,
-      onRegisteredSW: () => {
-        void navigator.serviceWorker.ready.then(warmStartPage);
+      onOfflineReady: () => {
+        void import("sonner").then(({ toast }) =>
+          toast.success("Ready to use offline", {
+            description: "The vault now opens even without internet.",
+          }),
+        );
       },
     });
   } catch {

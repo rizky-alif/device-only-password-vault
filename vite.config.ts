@@ -10,6 +10,9 @@
 import { defineConfig } from "@lovable.dev/vite-tanstack-config";
 import { VitePWA } from "vite-plugin-pwa";
 
+// Changes on every build so the offline copy of the start page refreshes with each release.
+const BUILD_ID = Date.now().toString(36);
+
 export default defineConfig({
   tanstackStart: {
     // Redirect TanStack Start's bundled server entry to src/server.ts (our SSR error wrapper).
@@ -17,24 +20,32 @@ export default defineConfig({
     server: { entry: "server" },
   },
   plugins: [
-    // Offline support: precache built app files only (never vault data). Registration happens
-    // solely in src/lib/pwa.ts, which refuses dev and Lovable preview hosts.
+    // Offline support: precache built app files and the start page only (never vault data).
+    // Registration happens solely in src/lib/pwa.ts, which refuses dev and Lovable preview hosts.
     VitePWA({
       strategies: "generateSW",
       filename: "sw.js",
+      // Static files are served from dist/client; writing the worker anywhere else means /sw.js 404s.
+      outDir: "dist/client",
       registerType: "autoUpdate",
       injectRegister: null,
       manifest: false,
       devOptions: { enabled: false },
       workbox: {
+        globDirectory: "dist/client",
         globPatterns: ["**/*.{js,css,woff,woff2,png,svg,ico,webmanifest}"],
+        globIgnores: ["**/_headers", "sw.js", "workbox-*.js"],
+        // The app is a single server-rendered page, so the start page itself is precached.
+        additionalManifestEntries: [{ url: "/", revision: BUILD_ID }],
         navigateFallback: null,
         cleanupOutdatedCaches: true,
         clientsClaim: true,
         skipWaiting: true,
+        maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
         runtimeCaching: [
           {
-            // HTML pages: always try the network first, fall back to the last copy when offline.
+            // HTML pages: always try the network first; offline, use the last copy or the
+            // precached start page.
             urlPattern: ({ request, url }) =>
               request.mode === "navigate" &&
               url.origin === self.location.origin &&
@@ -43,8 +54,9 @@ export default defineConfig({
             handler: "NetworkFirst",
             options: {
               cacheName: "pages",
-              networkTimeoutSeconds: 4,
+              networkTimeoutSeconds: 3,
               expiration: { maxEntries: 5 },
+              precacheFallback: { fallbackURL: "/" },
             },
           },
         ],

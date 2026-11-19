@@ -32,3 +32,4 @@ use the editor.
 ## Project rules
 
 - Vitest aliases `virtual:pwa-register` to `src/test/pwa-register-stub.ts` — the offline plugin is not loaded in tests, so its virtual module would otherwise fail to resolve.
+- The offline worker must be written to `dist/client` (VitePWA `outDir` + `globDirectory`) and precache `/` with a per-build revision — only `dist/client` is served as static files, and the server-rendered app has no `index.html` to precache.
