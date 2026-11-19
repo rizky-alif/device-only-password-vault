@@ -170,3 +170,15 @@ describe("password generator", () => {
     }
   });
 });
+
+describe("Auto-lock", () => {
+  beforeEach(async () => {
+    __resetDbForTests();
+    await wipeVault();
+  });
+
+  it("locks after 5 minutes of inactivity by default", async () => {
+    await setupVault(MASTER);
+    expect((await readMeta())?.autoLockMinutes).toBe(5);
+  });
+});
