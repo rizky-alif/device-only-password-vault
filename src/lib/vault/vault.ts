@@ -65,14 +65,25 @@ async function decryptAll(dek: CryptoKey, meta: VaultMeta, records: EncryptedRec
   return { accounts, prefs };
 }
 
-/** Throws WrongPasswordError for an incorrect Master Password. */
-export async function unlockVault(password: string): Promise<UnlockedVault> {
+export async function readVaultMeta(): Promise<VaultMeta> {
   const meta = await db.readMeta();
   if (!meta) throw new Error("No vault found on this device");
-  const dek = await unlockDek(password, meta.kdf, meta.wrappedDek);
+  return meta;
+}
+
+/** Decrypt all records with an already-unwrapped DEK (Master Password, PIN or biometrics). */
+export async function openWithDek(dek: CryptoKey, meta?: VaultMeta): Promise<UnlockedVault> {
+  const m = meta ?? (await readVaultMeta());
   const records = await db.readRecords();
-  const { accounts, prefs } = await decryptAll(dek, meta, records);
-  return { meta, dek, accounts, prefs };
+  const { accounts, prefs } = await decryptAll(dek, m, records);
+  return { meta: m, dek, accounts, prefs };
+}
+
+/** Throws WrongPasswordError for an incorrect Master Password. */
+export async function unlockVault(password: string): Promise<UnlockedVault> {
+  const meta = await readVaultMeta();
+  const dek = await unlockDek(password, meta.kdf, meta.wrappedDek);
+  return openWithDek(dek, meta);
 }
 
 export async function saveAccount(

@@ -1,14 +1,17 @@
 import { openDB, type DBSchema, type IDBPDatabase } from "idb";
 
-import type { EncryptedRecord, VaultMeta } from "./types";
+import type { EncryptedRecord, QuickUnlockRecord, VaultMeta } from "./types";
 
 interface VaultDB extends DBSchema {
   meta: { key: string; value: VaultMeta };
   records: { key: string; value: EncryptedRecord };
+  /** Device-only quick unlock (PIN / biometrics). Never exported. */
+  quick: { key: string; value: QuickUnlockRecord };
 }
 
 const DB_NAME = "my-password-vault";
-const DB_VERSION = 1;
+const DB_VERSION = 2;
+const ALL_STORES = ["meta", "records", "quick"] as const;
 
 let dbPromise: Promise<IDBPDatabase<VaultDB>> | null = null;
 
@@ -37,6 +40,7 @@ export function getDb() {
       upgrade(db) {
         if (!db.objectStoreNames.contains("meta")) db.createObjectStore("meta", { keyPath: "id" });
         if (!db.objectStoreNames.contains("records")) db.createObjectStore("records", { keyPath: "id" });
+        if (!db.objectStoreNames.contains("quick")) db.createObjectStore("quick", { keyPath: "id" });
       },
     }).catch((e) => {
       dbPromise = null;
@@ -58,6 +62,10 @@ export const readMeta = () => run((db) => db.get("meta", "vault"));
 export const writeMeta = (meta: VaultMeta) => run((db) => db.put("meta", meta).then(() => undefined));
 export const readRecords = () => run((db) => db.getAll("records"));
 
+export const readQuick = () => run((db) => db.get("quick", "quick"));
+export const writeQuick = (rec: QuickUnlockRecord) => run((db) => db.put("quick", rec).then(() => undefined));
+export const clearQuick = () => run((db) => db.clear("quick"));
+
 export const putRecord = (rec: EncryptedRecord) =>
   run(async (db) => {
     const tx = db.transaction("records", "readwrite");
@@ -70,14 +78,18 @@ export const deleteRecord = (id: string) =>
     await Promise.all([tx.store.delete(id), tx.done]);
   });
 
-/** Atomically replace the whole vault (used for setup and restore). */
+/**
+ * Atomically replace the whole vault (used for setup and restore). Quick unlock
+ * is cleared because it wraps the previous vault's key.
+ */
 export const replaceVault = (meta: VaultMeta, records: EncryptedRecord[]) =>
   run(async (db) => {
-    const tx = db.transaction(["meta", "records"], "readwrite");
+    const tx = db.transaction(ALL_STORES, "readwrite");
     const metaStore = tx.objectStore("meta");
     const recStore = tx.objectStore("records");
     await metaStore.clear();
     await recStore.clear();
+    await tx.objectStore("quick").clear();
     await metaStore.put(meta);
     for (const r of records) await recStore.put(r);
     await tx.done;
@@ -85,8 +97,13 @@ export const replaceVault = (meta: VaultMeta, records: EncryptedRecord[]) =>
 
 export const wipeVault = () =>
   run(async (db) => {
-    const tx = db.transaction(["meta", "records"], "readwrite");
-    await Promise.all([tx.objectStore("meta").clear(), tx.objectStore("records").clear(), tx.done]);
+    const tx = db.transaction(ALL_STORES, "readwrite");
+    await Promise.all([
+      tx.objectStore("meta").clear(),
+      tx.objectStore("records").clear(),
+      tx.objectStore("quick").clear(),
+      tx.done,
+    ]);
   });
 
 /** Ask the browser not to evict our data under storage pressure. */

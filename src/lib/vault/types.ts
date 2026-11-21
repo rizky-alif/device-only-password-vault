@@ -57,3 +57,35 @@ export type BackupFile = {
   meta: VaultMeta;
   records: EncryptedRecord[];
 };
+
+/**
+ * Device-only quick unlock data. Stored in its own IndexedDB store so it is
+ * never part of an exported backup, and cleared on restore/wipe.
+ */
+export type QuickUnlockRecord = {
+  id: "quick";
+  /** Non-extractable AES-GCM key bound to this browser profile */
+  deviceKey: CryptoKey;
+  pin: {
+    kdf: KdfParams;
+    /** DEK wrapped by the PIN-derived key, then sealed with deviceKey */
+    wrappedDek: EncryptedBlob;
+    failedAttempts: number;
+  } | null;
+  biometric: {
+    /** base64url WebAuthn credential id */
+    credentialId: string;
+    /** base64 PRF salt passed to the authenticator */
+    prfSalt: string;
+    /** DEK wrapped by the PRF-derived key, then sealed with deviceKey */
+    wrappedDek: EncryptedBlob;
+    createdAt: number;
+  } | null;
+};
+
+export type QuickUnlockStatus = {
+  pinEnabled: boolean;
+  pinLocked: boolean;
+  pinAttemptsLeft: number;
+  biometricEnabled: boolean;
+};

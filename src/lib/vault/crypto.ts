@@ -115,7 +115,7 @@ export async function createWrappedDek(password: string, kdf: KdfParams) {
 }
 
 /** Unwrap raw DEK bytes. Callers must zero the returned buffer. */
-async function unwrapRawDek(password: string, kdf: KdfParams, wrapped: EncryptedBlob) {
+export async function unwrapRawDek(password: string, kdf: KdfParams, wrapped: EncryptedBlob) {
   const kek = await deriveKek(password, kdf);
   try {
     return await decryptBytes(kek, wrapped, DEK_AAD);
@@ -149,4 +149,135 @@ export async function rewrapDek(
   } finally {
     raw.fill(0);
   }
+}
+
+/** Run `fn` with the raw DEK bytes unwrapped by the Master Password, then zero them. */
+export async function withRawDek<T>(
+  password: string,
+  kdf: KdfParams,
+  wrapped: EncryptedBlob,
+  fn: (raw: Uint8Array<ArrayBuffer>) => Promise<T>,
+): Promise<T> {
+  const raw = await unwrapRawDek(password, kdf, wrapped);
+  try {
+    return await fn(raw);
+  } finally {
+    raw.fill(0);
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Quick unlock (PIN / biometrics) — device-only extra wrappers of DEK */
+/* ------------------------------------------------------------------ */
+
+const PIN_AAD = new TextEncoder().encode("mpv:pin:v1");
+const BIO_AAD = new TextEncoder().encode("mpv:bio:v1");
+const DEVICE_AAD = new TextEncoder().encode("mpv:device:v1");
+
+export class WrongPinError extends Error {
+  constructor() {
+    super("Incorrect PIN");
+    this.name = "WrongPinError";
+  }
+}
+
+/** The stored quick-unlock data can no longer be opened (e.g. device key lost). */
+export class QuickUnlockBrokenError extends Error {
+  constructor(message = "Quick unlock is no longer valid on this device. Use your Master Password.") {
+    super(message);
+    this.name = "QuickUnlockBrokenError";
+  }
+}
+
+/**
+ * A random AES key that never leaves this browser (non-extractable). Quick-unlock
+ * wrappers are additionally sealed with it, so copied storage files alone are not
+ * enough to brute-force a 6-digit PIN.
+ */
+export async function generateDeviceKey(): Promise<CryptoKey> {
+  return crypto.subtle.generateKey({ name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
+}
+
+async function seal(deviceKey: CryptoKey, inner: EncryptedBlob) {
+  return encryptJson(deviceKey, inner, DEVICE_AAD);
+}
+
+async function unseal(deviceKey: CryptoKey, outer: EncryptedBlob) {
+  try {
+    return await decryptJson<EncryptedBlob>(deviceKey, outer, DEVICE_AAD);
+  } catch {
+    throw new QuickUnlockBrokenError();
+  }
+}
+
+async function importRawAsDek(raw: Uint8Array<ArrayBuffer>) {
+  try {
+    return await importDek(raw);
+  } finally {
+    raw.fill(0);
+  }
+}
+
+/** Wrap the DEK with an Argon2id key derived from the PIN, then seal with the device key. */
+export async function wrapDekWithPin(raw: Uint8Array<ArrayBuffer>, pin: string, deviceKey: CryptoKey) {
+  const kdf = newKdfParams();
+  const kek = await deriveKek(pin, kdf);
+  const inner = await encryptBytes(kek, raw, PIN_AAD);
+  return { kdf, wrappedDek: await seal(deviceKey, inner) };
+}
+
+export async function unlockDekWithPin(
+  pin: string,
+  kdf: KdfParams,
+  wrapped: EncryptedBlob,
+  deviceKey: CryptoKey,
+) {
+  const inner = await unseal(deviceKey, wrapped);
+  const kek = await deriveKek(pin, kdf);
+  let raw: Uint8Array<ArrayBuffer>;
+  try {
+    raw = await decryptBytes(kek, inner, PIN_AAD);
+  } catch {
+    throw new WrongPinError();
+  }
+  return importRawAsDek(raw);
+}
+
+/** Turn a WebAuthn PRF output (secret from the device's authenticator) into an AES key. */
+async function prfKek(prf: Uint8Array<ArrayBuffer>) {
+  if (prf.byteLength < 32) throw new QuickUnlockBrokenError("Biometric key is too short");
+  const base = await crypto.subtle.importKey("raw", prf, "HKDF", false, ["deriveKey"]);
+  return crypto.subtle.deriveKey(
+    { name: "HKDF", hash: "SHA-256", salt: new Uint8Array(32), info: BIO_AAD },
+    base,
+    { name: "AES-GCM", length: 256 },
+    false,
+    ["encrypt", "decrypt"],
+  );
+}
+
+export async function wrapDekWithPrf(
+  raw: Uint8Array<ArrayBuffer>,
+  prf: Uint8Array<ArrayBuffer>,
+  deviceKey: CryptoKey,
+) {
+  const kek = await prfKek(prf);
+  const inner = await encryptBytes(kek, raw, BIO_AAD);
+  return seal(deviceKey, inner);
+}
+
+export async function unlockDekWithPrf(
+  prf: Uint8Array<ArrayBuffer>,
+  wrapped: EncryptedBlob,
+  deviceKey: CryptoKey,
+) {
+  const inner = await unseal(deviceKey, wrapped);
+  const kek = await prfKek(prf);
+  let raw: Uint8Array<ArrayBuffer>;
+  try {
+    raw = await decryptBytes(kek, inner, BIO_AAD);
+  } catch {
+    throw new QuickUnlockBrokenError("Biometric unlock failed. Use your PIN or Master Password.");
+  }
+  return importRawAsDek(raw);
 }
