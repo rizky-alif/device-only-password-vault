@@ -29,6 +29,7 @@ import { useVault } from "@/lib/vault/store";
 import { MIN_MASTER_PASSWORD_LENGTH } from "@/lib/vault/vault";
 
 import { ConfirmDialog } from "./ConfirmDialog";
+import { QuickUnlockSettings } from "./QuickUnlockSettings";
 import { RestoreBackupDialog } from "./RestoreBackupDialog";
 import { PageHeading, Panel, PanelTitle, PasswordInput, StrengthMeter } from "./shared";
 
@@ -94,7 +95,7 @@ function ChangePasswordDialog({ open, onOpenChange }: { open: boolean; onOpenCha
         >
           <div className="space-y-1.5">
             <Label htmlFor="cp-cur">Current Master Password</Label>
-            <PasswordInput id="cp-cur" value={current} onChange={(e) => setCurrent(e.target.value)} />
+            <PasswordInput id="cp-cur" noAutofill value={current} onChange={(e) => setCurrent(e.target.value)} />
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="cp-new">New Master Password</Label>
@@ -197,6 +198,8 @@ export function SettingsView() {
           <Button variant="subtle" onClick={() => lock("manual")}>Lock</Button>
         </Row>
       </Panel>
+
+      <QuickUnlockSettings />
 
       <Panel>
         <PanelTitle>Backup</PanelTitle>

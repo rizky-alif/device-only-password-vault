@@ -1,5 +1,5 @@
 import { Check, Copy, Eye, EyeOff, KeyRound, ShieldCheck, Star } from "lucide-react";
-import { forwardRef, useState, type ComponentProps, type ReactNode } from "react";
+import { forwardRef, useId, useState, type ComponentProps, type ReactNode } from "react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
@@ -73,18 +73,43 @@ export function CopyButton({
   );
 }
 
-export const PasswordInput = forwardRef<HTMLInputElement, ComponentProps<typeof Input>>(
-  function PasswordInput({ className, ...props }, ref) {
+/**
+ * Attributes that keep browser password managers, extensions and keyboard
+ * autofill away from vault secrets (Master Password / PIN). Use outside a
+ * <form> and never next to a username/email field.
+ */
+export function noAutofillProps(name: string) {
+  return {
+    name,
+    autoCapitalize: "off",
+    autoCorrect: "off",
+    spellCheck: false,
+    "data-lpignore": "true",
+    "data-1p-ignore": "true",
+    "data-bwignore": "true",
+    "data-form-type": "other",
+  } as const;
+}
+
+type PasswordInputProps = ComponentProps<typeof Input> & {
+  /** Vault secret (Master Password): block saved-password suggestions. */
+  noAutofill?: boolean;
+};
+
+export const PasswordInput = forwardRef<HTMLInputElement, PasswordInputProps>(
+  function PasswordInput({ className, noAutofill = false, ...props }, ref) {
     const [show, setShow] = useState(false);
+    const uid = useId().replace(/:/g, "");
     return (
       <div className="relative">
         <Input
           ref={ref}
           type={show ? "text" : "password"}
-          autoComplete="off"
+          autoComplete={noAutofill ? "new-password" : "off"}
           autoCapitalize="off"
           autoCorrect="off"
           spellCheck={false}
+          {...(noAutofill ? noAutofillProps(`mpv-secret-${uid}`) : {})}
           className={cn("pr-12 font-mono tracking-wide", className)}
           {...props}
         />

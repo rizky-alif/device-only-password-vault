@@ -11,8 +11,10 @@ import {
 
 import { allCategories } from "./categories";
 import { requestPersistentStorage } from "./db";
-import type { Account, AccountInput, BackupFile, VaultMeta, VaultPrefs } from "./types";
+import * as quickUnlock from "./quick";
+import type { Account, AccountInput, BackupFile, QuickUnlockStatus, VaultMeta, VaultPrefs } from "./types";
 import * as vault from "./vault";
+import { evaluatePrf, forgetCredential } from "./webauthn";
 
 export type VaultStatus = "loading" | "setup" | "locked" | "unlocked" | "error";
 export type LockReason = "manual" | "inactivity" | null;
@@ -27,6 +29,20 @@ type Ctx = {
   customCategories: string[];
   setup: (password: string) => Promise<void>;
   unlock: (password: string) => Promise<void>;
+  /** Device-only quick unlock state (PIN / biometrics). */
+  quick: QuickUnlockStatus;
+  unlockWithPin: (pin: string) => Promise<void>;
+  unlockWithBiometric: () => Promise<void>;
+  /** "Forgot PIN?": unlock with the Master Password and set a new PIN. */
+  resetPin: (masterPassword: string, newPin: string) => Promise<void>;
+  setPin: (masterPassword: string, pin: string) => Promise<void>;
+  removePin: () => Promise<void>;
+  setBiometric: (
+    masterPassword: string,
+    cred: { credentialId: string; prfSalt: string },
+    prfOutput: Uint8Array<ArrayBuffer>,
+  ) => Promise<void>;
+  removeBiometric: () => Promise<void>;
   lock: (reason?: LockReason) => void;
   saveAccount: (input: AccountInput, existing?: Account) => Promise<Account>;
   deleteAccount: (id: string) => Promise<void>;
@@ -51,6 +67,7 @@ export function VaultProvider({ children }: { children: ReactNode }) {
   const [meta, setMeta] = useState<VaultMeta | null>(null);
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [prefs, setPrefs] = useState<VaultPrefs>({ customCategories: [] });
+  const [quick, setQuick] = useState<QuickUnlockStatus>(quickUnlock.EMPTY_QUICK_STATUS);
   // The DEK lives only in memory (non-extractable CryptoKey) while unlocked.
   const dekRef = useRef<CryptoKey | null>(null);
   const metaRef = useRef<VaultMeta | null>(null);
@@ -58,9 +75,13 @@ export function VaultProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     let cancelled = false;
-    vault
-      .hasVault()
-      .then((exists) => !cancelled && setStatus(exists ? "locked" : "setup"))
+    (async () => {
+      const exists = await vault.hasVault();
+      const q = exists ? await quickUnlock.getQuickStatus() : quickUnlock.EMPTY_QUICK_STATUS;
+      if (cancelled) return;
+      setQuick(q);
+      setStatus(exists ? "locked" : "setup");
+    })()
       .catch((e: unknown) => {
         if (cancelled) return;
         setError(e instanceof Error ? e.message : "Local storage is unavailable");
@@ -79,6 +100,14 @@ export function VaultProvider({ children }: { children: ReactNode }) {
     setLockReason(null);
     setStatus("unlocked");
     void requestPersistentStorage();
+  }, []);
+
+  const refreshQuick = useCallback(async () => {
+    try {
+      setQuick(await quickUnlock.getQuickStatus());
+    } catch {
+      /* keep previous state */
+    }
   }, []);
 
   const lock = useCallback((reason: LockReason = "manual") => {
@@ -137,8 +166,56 @@ export function VaultProvider({ children }: { children: ReactNode }) {
       accounts,
       customCategories: prefs.customCategories,
       categories: allCategories(prefs.customCategories),
-      setup: async (password) => applyUnlocked(await vault.setupVault(password)),
-      unlock: async (password) => applyUnlocked(await vault.unlockVault(password)),
+      setup: async (password) => {
+        applyUnlocked(await vault.setupVault(password));
+        await refreshQuick();
+      },
+      unlock: async (password) => {
+        applyUnlocked(await quickUnlock.unlockWithMasterPassword(password));
+        await refreshQuick();
+      },
+      quick,
+      unlockWithPin: async (pin) => {
+        try {
+          applyUnlocked(await quickUnlock.unlockWithPin(pin));
+        } finally {
+          await refreshQuick();
+        }
+      },
+      unlockWithBiometric: async () => {
+        const cred = await quickUnlock.getBiometricCredential();
+        if (!cred) throw new quickUnlock.QuickUnlockUnavailableError("Biometric unlock");
+        const prf = await evaluatePrf(cred.credentialId, cred.prfSalt);
+        try {
+          applyUnlocked(await quickUnlock.unlockWithPrf(prf));
+        } finally {
+          prf.fill(0);
+        }
+      },
+      resetPin: async (masterPassword, newPin) => {
+        applyUnlocked(await quickUnlock.unlockWithMasterPassword(masterPassword, newPin));
+        await refreshQuick();
+      },
+      setPin: async (masterPassword, pin) => {
+        requireDek();
+        await quickUnlock.setPin(masterPassword, pin);
+        await refreshQuick();
+      },
+      removePin: async () => {
+        await quickUnlock.removePin();
+        await refreshQuick();
+      },
+      setBiometric: async (masterPassword, cred, prfOutput) => {
+        requireDek();
+        await quickUnlock.setBiometric(masterPassword, cred, prfOutput);
+        await refreshQuick();
+      },
+      removeBiometric: async () => {
+        const cred = await quickUnlock.getBiometricCredential();
+        await quickUnlock.removeBiometric();
+        if (cred) forgetCredential(cred.credentialId);
+        await refreshQuick();
+      },
       lock,
       saveAccount: async (input, existing) => {
         const { dek } = requireDek();
@@ -194,6 +271,7 @@ export function VaultProvider({ children }: { children: ReactNode }) {
       restoreBackup: async (backup, verified) => {
         await vault.restoreBackup(backup);
         applyUnlocked(verified);
+        await refreshQuick();
       },
       wipe: async () => {
         await vault.wipeVault();
@@ -201,12 +279,13 @@ export function VaultProvider({ children }: { children: ReactNode }) {
         setMeta(null);
         setAccounts([]);
         setPrefs({ customCategories: [] });
+        setQuick(quickUnlock.EMPTY_QUICK_STATUS);
         setLockReason(null);
         setStatus("setup");
       },
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [status, error, lockReason, meta, accounts, prefs, lock, applyUnlocked]);
+  }, [status, error, lockReason, meta, accounts, prefs, quick, lock, applyUnlocked, refreshQuick]);
 
   return <VaultContext.Provider value={value}>{children}</VaultContext.Provider>;
 }
