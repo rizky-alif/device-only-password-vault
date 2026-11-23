@@ -33,3 +33,6 @@ use the editor.
 
 - Vitest aliases `virtual:pwa-register` to `src/test/pwa-register-stub.ts` — the offline plugin is not loaded in tests, so its virtual module would otherwise fail to resolve.
 - The offline worker must be written to `dist/client` (VitePWA `outDir` + `globDirectory`) and precache `/` with a per-build revision — only `dist/client` is served as static files, and the server-rendered app has no `index.html` to precache.
+- Quick unlock (PIN / biometrics) lives only in the separate IndexedDB `quick` store, wraps the existing DEK with a PIN- or PRF-derived key sealed by a non-extractable device key, and is cleared on restore/wipe — backups must never contain it and the Master Password stays the recovery key.
+- Biometric unlock requires the WebAuthn PRF extension; without PRF it is not offered, because a plain assertion yields no secret that can protect the key offline.
+- Failed PIN attempts are recorded before the PIN is checked, so closing the app mid-check cannot grant extra tries.
