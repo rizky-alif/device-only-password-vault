@@ -71,6 +71,26 @@ function ChangePasswordDialog({ open, onOpenChange }: { open: boolean; onOpenCha
     }
     onOpenChange(o);
   };
+  const submit = async () => {
+    if (!valid || busy) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await changePassword(current, next);
+      toast.success("Master Password changed");
+      close(false);
+    } catch (err) {
+      setError(
+        err instanceof WrongPasswordError
+          ? "Current Master Password is incorrect."
+          : err instanceof Error
+            ? err.message
+            : "Could not change password",
+      );
+    } finally {
+      setBusy(false);
+    }
+  };
   return (
     <Dialog open={open} onOpenChange={close}>
       <DialogContent className="max-w-[calc(100%-2rem)] rounded-2xl border-border bg-card sm:max-w-md">
@@ -78,27 +98,19 @@ function ChangePasswordDialog({ open, onOpenChange }: { open: boolean; onOpenCha
           <DialogTitle>Change Master Password</DialogTitle>
           <DialogDescription>Older backups keep the Master Password they were made with.</DialogDescription>
         </DialogHeader>
-        <form
+        {/* Not a <form>: no credential form for password managers. */}
+        <div
           className="space-y-3"
-          onSubmit={async (e) => {
-            e.preventDefault();
-            if (!valid) return;
-            setBusy(true);
-            setError(null);
-            try {
-              await changePassword(current, next);
-              toast.success("Master Password changed");
-              close(false);
-            } catch (err) {
-              setError(err instanceof WrongPasswordError ? "Current Master Password is incorrect." : err instanceof Error ? err.message : "Could not change password");
-            } finally {
-              setBusy(false);
+          onKeyDown={(e) => {
+            if (e.key === "Enter") {
+              e.preventDefault();
+              void submit();
             }
           }}
         >
           <div className="space-y-1.5">
             <Label htmlFor="cp-cur">Current Master Password</Label>
-            <PasswordInput id="cp-cur" noAutofill value={current} onChange={(e) => setCurrent(e.target.value)} />
+            <PasswordInput id="cp-cur" value={current} onChange={(e) => setCurrent(e.target.value)} />
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="cp-new">New Master Password</Label>
@@ -111,11 +123,16 @@ function ChangePasswordDialog({ open, onOpenChange }: { open: boolean; onOpenCha
             {confirm && next !== confirm && <p className="text-xs text-destructive">Passwords do not match.</p>}
           </div>
           {error && <p role="alert" className="text-sm font-medium text-destructive">{error}</p>}
-          <Button type="submit" className="w-full" disabled={!valid || busy}>
+          <Button
+            type="button"
+            className="w-full"
+            disabled={!valid || busy}
+            onClick={() => void submit()}
+          >
             {busy && <Loader2 className="animate-spin" />}
             {busy ? "Re-encrypting key…" : "Change password"}
           </Button>
-        </form>
+        </div>
       </DialogContent>
     </Dialog>
   );

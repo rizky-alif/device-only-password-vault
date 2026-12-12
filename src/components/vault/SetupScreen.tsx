@@ -22,6 +22,17 @@ export function SetupScreen() {
   const tooShort = pw.length > 0 && pw.length < MIN_MASTER_PASSWORD_LENGTH;
   const mismatch = confirm.length > 0 && pw !== confirm;
   const canSubmit = pw.length >= MIN_MASTER_PASSWORD_LENGTH && pw === confirm && ack && !busy;
+  const submit = async () => {
+    if (!canSubmit) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await setup(pw);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not create the vault");
+      setBusy(false);
+    }
+  };
 
   return (
     <main className="mx-auto flex min-h-dvh w-full max-w-md flex-col justify-center px-5 py-10 pt-safe">
@@ -41,18 +52,13 @@ export function SetupScreen() {
           </li>
         </ul>
 
-        <form
+        {/* Not a <form>: no login/signup form for password managers. */}
+        <div
           className="mt-7 space-y-4"
-          onSubmit={async (e) => {
-            e.preventDefault();
-            if (!canSubmit) return;
-            setBusy(true);
-            setError(null);
-            try {
-              await setup(pw);
-            } catch (err) {
-              setError(err instanceof Error ? err.message : "Could not create the vault");
-              setBusy(false);
+          onKeyDown={(e) => {
+            if (e.key === "Enter") {
+              e.preventDefault();
+              void submit();
             }
           }}
         >
@@ -90,11 +96,17 @@ export function SetupScreen() {
             </p>
           )}
 
-          <Button type="submit" size="lg" className="w-full" disabled={!canSubmit}>
+          <Button
+            type="button"
+            size="lg"
+            className="w-full"
+            disabled={!canSubmit}
+            onClick={() => void submit()}
+          >
             {busy && <Loader2 className="animate-spin" />}
             {busy ? "Creating secure vault…" : "Create Vault"}
           </Button>
-        </form>
+        </div>
 
         <Button variant="ghost" className="mt-3 w-full text-muted-foreground" onClick={() => setRestoreOpen(true)}>
           <Upload /> Restore from an existing backup

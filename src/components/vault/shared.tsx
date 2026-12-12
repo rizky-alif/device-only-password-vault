@@ -75,8 +75,9 @@ export function CopyButton({
 
 /**
  * Attributes that keep browser password managers, extensions and keyboard
- * autofill away from vault secrets (Master Password / PIN). Use outside a
- * <form> and never next to a username/email field.
+ * autofill away from vault secrets. Credential fields must also live outside
+ * a <form>: a username/email + password + submit button is exactly the login
+ * form Chrome's "Save password?" prompt latches onto.
  */
 export function noAutofillProps(name: string) {
   return {
@@ -91,27 +92,29 @@ export function noAutofillProps(name: string) {
   } as const;
 }
 
-type PasswordInputProps = ComponentProps<typeof Input> & {
-  /** Vault secret (Master Password): block saved-password suggestions. */
-  noAutofill?: boolean;
-};
+type PasswordInputProps = ComponentProps<typeof Input>;
 
+/**
+ * Every password field in the vault — account entries, Master Password,
+ * restore — carries the anti-autofill attributes unconditionally; there is
+ * no opt-out. autoComplete="off" alone is ignored by Chrome for password
+ * fields (it still offers "Save password?"), so this uses "new-password"
+ * plus the extension ignore attributes and a non-semantic name. The forced
+ * attributes come after {...props} so callers cannot override them.
+ */
 export const PasswordInput = forwardRef<HTMLInputElement, PasswordInputProps>(
-  function PasswordInput({ className, noAutofill = false, ...props }, ref) {
+  function PasswordInput({ className, ...props }, ref) {
     const [show, setShow] = useState(false);
     const uid = useId().replace(/:/g, "");
     return (
       <div className="relative">
         <Input
           ref={ref}
-          type={show ? "text" : "password"}
-          autoComplete={noAutofill ? "new-password" : "off"}
-          autoCapitalize="off"
-          autoCorrect="off"
-          spellCheck={false}
-          {...(noAutofill ? noAutofillProps(`mpv-secret-${uid}`) : {})}
-          className={cn("pr-12 font-mono tracking-wide", className)}
           {...props}
+          type={show ? "text" : "password"}
+          autoComplete="new-password"
+          {...noAutofillProps(`mpv-secret-${uid}`)}
+          className={cn("pr-12 font-mono tracking-wide", className)}
         />
         <Button
           type="button"

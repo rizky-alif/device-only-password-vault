@@ -67,6 +67,7 @@ export function CategoriesView({ navigate }: { navigate: Navigate }) {
       <Panel>
         <PanelTitle>New category</PanelTitle>
         <form
+          autoComplete="off"
           className="flex gap-2"
           onSubmit={async (e) => {
             e.preventDefault();
@@ -79,7 +80,7 @@ export function CategoriesView({ navigate }: { navigate: Navigate }) {
             }
           }}
         >
-          <Input value={name} maxLength={40} onChange={(e) => setName(e.target.value)} placeholder="e.g. Banking" aria-label="Category name" />
+          <Input value={name} autoComplete="off" maxLength={40} onChange={(e) => setName(e.target.value)} placeholder="e.g. Banking" aria-label="Category name" />
           <Button type="submit" disabled={!name.trim()}>
             <Plus /> Add
           </Button>

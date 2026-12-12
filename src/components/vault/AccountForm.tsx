@@ -14,7 +14,7 @@ import { AccountAutosave, isAutosavable, type AutosaveStatus } from "@/lib/vault
 import { useVault } from "@/lib/vault/store";
 import type { AccountInput } from "@/lib/vault/types";
 
-import { PageHeading, Panel, PasswordInput, StrengthMeter } from "./shared";
+import { noAutofillProps, PageHeading, Panel, PasswordInput, StrengthMeter } from "./shared";
 
 export function AccountForm({
   id,
@@ -155,27 +155,31 @@ export function AccountForm({
         )}
       </p>
 
-      <form
-        noValidate
+      {/* Deliberately not a <form>: username/email + password + submit is
+          the login-form shape Chrome's "Save password?" prompt latches
+          onto. Enter still finishes, like form submit did. */}
+      <div
         className="space-y-4"
-        onSubmit={(e) => {
-          e.preventDefault();
-          void close(true);
+        onKeyDown={(e) => {
+          if (e.key === "Enter" && !(e.target instanceof HTMLTextAreaElement)) {
+            e.preventDefault();
+            void close(true);
+          }
         }}
       >
         <Panel className="space-y-4">
           <div className="space-y-1.5">
             <Label htmlFor="f-name">Account Name *</Label>
-            <Input id="f-name" value={form.name} maxLength={120} onChange={(e) => set("name", e.target.value)} placeholder="e.g. Instagram" aria-invalid={Boolean(nameErr)} />
+            <Input id="f-name" autoComplete="off" value={form.name} maxLength={120} onChange={(e) => set("name", e.target.value)} placeholder="e.g. Instagram" aria-invalid={Boolean(nameErr)} />
             {nameErr && <p className="text-xs text-destructive">{nameErr}</p>}
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="f-user">Username</Label>
-            <Input id="f-user" value={form.username} autoCapitalize="off" autoCorrect="off" autoComplete="off" onChange={(e) => set("username", e.target.value)} />
+            <Input id="f-user" value={form.username} autoComplete="off" {...noAutofillProps("mpv-account-user")} onChange={(e) => set("username", e.target.value)} />
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="f-email">Email</Label>
-            <Input id="f-email" type="email" inputMode="email" autoCapitalize="off" autoComplete="off" value={form.email} onChange={(e) => set("email", e.target.value)} />
+            <Input id="f-email" type="text" inputMode="email" autoComplete="off" {...noAutofillProps("mpv-account-contact")} value={form.email} onChange={(e) => set("email", e.target.value)} />
           </div>
           <div className="space-y-1.5">
             <div className="flex items-center justify-between">
@@ -194,7 +198,7 @@ export function AccountForm({
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="f-url">Website URL</Label>
-            <Input id="f-url" type="url" inputMode="url" autoCapitalize="off" autoComplete="off" placeholder="instagram.com" value={form.url} onChange={(e) => set("url", e.target.value)} />
+            <Input id="f-url" type="text" inputMode="url" autoComplete="off" {...noAutofillProps("mpv-account-site")} placeholder="instagram.com" value={form.url} onChange={(e) => set("url", e.target.value)} />
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="f-cat">Category</Label>
@@ -218,7 +222,7 @@ export function AccountForm({
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="f-notes">Notes</Label>
-            <Textarea id="f-notes" value={form.notes} maxLength={5000} onChange={(e) => set("notes", e.target.value)} />
+            <Textarea id="f-notes" autoComplete="off" value={form.notes} maxLength={5000} onChange={(e) => set("notes", e.target.value)} />
           </div>
           <label className="flex cursor-pointer items-center justify-between rounded-xl bg-muted px-3.5 py-3">
             <span className="text-sm font-medium">Add to favorites</span>
@@ -236,12 +240,12 @@ export function AccountForm({
           >
             Kembali
           </Button>
-          <Button type="submit" size="lg" disabled={busy}>
+          <Button type="button" size="lg" disabled={busy} onClick={() => void close(true)}>
             {busy && <Loader2 className="animate-spin" />}
             Selesai
           </Button>
         </div>
-      </form>
+      </div>
     </div>
   );
 }

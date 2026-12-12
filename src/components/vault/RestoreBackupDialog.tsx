@@ -144,12 +144,15 @@ export function RestoreBackupDialog({
           </div>
         )}
 
+        {/* Password step is not a <form>: no credential form for managers. */}
         {step === "password" && (
-          <form
+          <div
             className="space-y-3"
-            onSubmit={(e) => {
-              e.preventDefault();
-              void onVerify();
+            onKeyDown={(e) => {
+              if (e.key === "Enter") {
+                e.preventDefault();
+                void onVerify();
+              }
             }}
           >
             <p className="truncate rounded-lg bg-muted px-3 py-2 text-xs text-muted-foreground">
@@ -164,11 +167,16 @@ export function RestoreBackupDialog({
                 onChange={(e) => setPassword(e.target.value)}
               />
             </div>
-            <Button type="submit" className="w-full" disabled={!password || busy}>
+            <Button
+              type="button"
+              className="w-full"
+              disabled={!password || busy}
+              onClick={() => void onVerify()}
+            >
               {busy ? <Loader2 className="animate-spin" /> : null}
               {busy ? "Verifying…" : "Verify backup"}
             </Button>
-          </form>
+          </div>
         )}
 
         {step === "confirm" && verified && (

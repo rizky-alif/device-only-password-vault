@@ -90,7 +90,7 @@ function PinDialog({ open, onOpenChange, replacing }: { open: boolean; onOpenCha
       <div className="space-y-4">
         <div className="space-y-1.5">
           <Label htmlFor="pin-master">Master Password</Label>
-          <PasswordInput id="pin-master" noAutofill value={master} onChange={(e) => setMaster(e.target.value)} />
+          <PasswordInput id="pin-master" value={master} onChange={(e) => setMaster(e.target.value)} />
         </div>
         <div className="space-y-1.5">
           <p className="text-sm font-medium">{replacing ? "New 6-digit PIN" : "6-digit PIN"}</p>
@@ -184,7 +184,6 @@ function BiometricDialog({ open, onOpenChange }: { open: boolean; onOpenChange: 
             <Label htmlFor="bio-master">Master Password</Label>
             <PasswordInput
               id="bio-master"
-              noAutofill
               value={master}
               onChange={(e) => setMaster(e.target.value)}
               onKeyDown={(e) => {

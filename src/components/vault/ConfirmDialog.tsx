@@ -55,7 +55,7 @@ export function ConfirmDialog({
             <p className="text-sm">
               Type <span className="font-mono font-semibold text-destructive">{requireText}</span> to confirm
             </p>
-            <Input value={typed} onChange={(e) => setTyped(e.target.value)} autoComplete="off" aria-label="Confirmation text" />
+            <Input value={typed} onChange={(e) => setTyped(e.target.value)} autoComplete="off" data-lpignore="true" data-1p-ignore="true" data-bwignore="true" data-form-type="other" aria-label="Confirmation text" />
           </div>
         )}
         <AlertDialogFooter>

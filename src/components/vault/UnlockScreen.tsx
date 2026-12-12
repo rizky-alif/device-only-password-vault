@@ -163,7 +163,6 @@ export function UnlockScreen() {
             </Label>
             <PasswordInput
               id="unlock-pw"
-              noAutofill
               autoFocus={!quick.biometricEnabled}
               placeholder="Master Password"
               value={pw}
@@ -326,7 +325,11 @@ function ResetPinDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (
         <div className="space-y-4">
           <div className="space-y-1.5">
             <Label htmlFor="rp-master">Master Password</Label>
-            <PasswordInput id="rp-master" noAutofill value={master} onChange={(e) => setMaster(e.target.value)} />
+            <PasswordInput
+              id="rp-master"
+              value={master}
+              onChange={(e) => setMaster(e.target.value)}
+            />
           </div>
           <div className="space-y-1.5">
             <p className="text-sm font-medium">New PIN</p>
