@@ -52,12 +52,25 @@ export function backupFilename(now = new Date()): string {
   return `brankas-backup-${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}.json`;
 }
 
-export type BackupExportResult = "shared" | "downloaded" | "cancelled";
+export type BackupExportResult =
+  "shared" | "downloaded" | "downloaded-after-share-failure" | "cancelled";
 
 type ShareNavigator = {
   canShare?: (data: ShareData) => boolean;
   share?: (data: ShareData) => Promise<void>;
 };
+
+function downloadBackup(text: string, filename: string): void {
+  const blob = new Blob([text], { type: "application/json" });
+  const href = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = href;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(href), 1000);
+}
 
 /**
  * Share the encrypted backup file via the Web Share API when the browser
@@ -65,6 +78,13 @@ type ShareNavigator = {
  * fall back to a plain JSON download otherwise. The payload is exactly the
  * existing exportBackup format, so restore stays byte-compatible.
  * Cancelling the share sheet returns "cancelled" instead of throwing.
+ *
+ * The shared File is typed text/plain (filename stays .json): Chrome on
+ * Android rejects sharing application/json files with NotAllowedError
+ * ("Permission denied") even when canShare() returned true, which left the
+ * export dead-ending in an error toast. Any other share rejection also
+ * falls back to a download — export must never dead-end when a download
+ * would work. Only a user cancel (AbortError) skips the fallback.
  */
 export async function shareOrDownloadBackup(
   backup: BackupFile,
@@ -73,7 +93,7 @@ export async function shareOrDownloadBackup(
   const filename = backupFilename(now);
   const text = JSON.stringify(backup, null, 2);
   const nav = navigator as unknown as ShareNavigator;
-  const file = new File([text], filename, { type: "application/json" });
+  const file = new File([text], filename, { type: "text/plain" });
 
   let canShareFile = false;
   try {
@@ -93,20 +113,13 @@ export async function shareOrDownloadBackup(
       });
       return "shared";
     } catch (e) {
-      if (e instanceof DOMException && e.name === "AbortError") return "cancelled";
-      throw e;
+      if ((e as { name?: unknown } | null)?.name === "AbortError") return "cancelled";
+      downloadBackup(text, filename);
+      return "downloaded-after-share-failure";
     }
   }
 
-  const blob = new Blob([text], { type: "application/json" });
-  const href = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = href;
-  a.download = filename;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(href), 1000);
+  downloadBackup(text, filename);
   return "downloaded";
 }
 

@@ -72,6 +72,18 @@ describe("performBackupExport marking", () => {
     expect(markDone).toHaveBeenCalledWith(4242);
   });
 
+  it("marks after a download fallback following share failure", async () => {
+    const markDone = vi.fn(async () => {});
+    const result = await performBackupExport({
+      getBackup: async () => backup,
+      markDone,
+      exporter: async () => "downloaded-after-share-failure",
+      now: () => 777,
+    });
+    expect(result).toBe("downloaded-after-share-failure");
+    expect(markDone).toHaveBeenCalledWith(777);
+  });
+
   it("does not mark when the share sheet is cancelled", async () => {
     const markDone = vi.fn(async () => {});
     const result = await performBackupExport({
@@ -113,17 +125,44 @@ describe("shareOrDownloadBackup", () => {
     await expect(shareOrDownloadBackup(backup, new Date(2026, 11, 12))).resolves.toBe("shared");
     const arg = share.mock.calls[0]![0];
     expect(arg.files?.[0]?.name).toBe("brankas-backup-2026-12-12.json");
-    expect(arg.files?.[0]?.type).toBe("application/json");
+    // text/plain, not application/json: Chrome Android rejects sharing
+    // .json-typed files with NotAllowedError ("Permission denied").
+    expect(arg.files?.[0]?.type).toBe("text/plain");
   });
 
-  it("returns cancelled on AbortError instead of throwing", async () => {
+  it("returns cancelled on AbortError and does not download", async () => {
     vi.stubGlobal("navigator", {
       share: async () => {
         throw new DOMException("cancelled", "AbortError");
       },
       canShare: () => true,
     });
+    const createElement = vi.spyOn(document, "createElement");
     await expect(shareOrDownloadBackup(backup)).resolves.toBe("cancelled");
+    expect(createElement).not.toHaveBeenCalledWith("a");
+  });
+
+  it("falls back to download when share is rejected (Permission denied)", async () => {
+    vi.stubGlobal("navigator", {
+      share: async () => {
+        throw new DOMException("Permission denied", "NotAllowedError");
+      },
+      canShare: () => true,
+    });
+    const click = vi.fn();
+    const anchor = { href: "", download: "", click, remove: vi.fn() };
+    vi.spyOn(document, "createElement").mockReturnValue(anchor as unknown as HTMLElement);
+    vi.spyOn(document.body, "appendChild").mockImplementation((n) => n);
+    vi.stubGlobal("URL", {
+      ...URL,
+      createObjectURL: () => "blob:fake",
+      revokeObjectURL: vi.fn(),
+    });
+    await expect(shareOrDownloadBackup(backup, new Date(2026, 11, 12))).resolves.toBe(
+      "downloaded-after-share-failure",
+    );
+    expect(anchor.download).toBe("brankas-backup-2026-12-12.json");
+    expect(click).toHaveBeenCalled();
   });
 
   it("falls back to download when file sharing is unsupported", async () => {

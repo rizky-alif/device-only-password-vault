@@ -1,30 +1,65 @@
 import { AlertTriangle, Download, Loader2 } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
 import { backupReminder, backupReminderText, performBackupExport } from "@/lib/vault/backup";
 import { useVault } from "@/lib/vault/store";
+import type { BackupFile } from "@/lib/vault/types";
 
 /**
  * Export flow shared by Dashboard banner + Settings: Web Share with file on
  * Android when supported, JSON download fallback. Last-backup is marked only
  * after the share/download completes; cancelling never marks it.
+ *
+ * The encrypted backup is prepared eagerly (in memory only) whenever the
+ * vault contents change, so tapping Export reaches navigator.share with the
+ * tap's user activation still fresh — awaiting IndexedDB reads between tap
+ * and share can get the share rejected. The prepared copy is invalidated on
+ * any account/meta/category change and dropped on unmount (lock), so it can
+ * never be stale; if none is ready, export reads fresh and the download
+ * fallback still guarantees a file.
  */
 export function useBackupExport() {
-  const { exportBackup, markBackupDone } = useVault();
+  const { accounts, customCategories, exportBackup, markBackupDone, meta, status } = useVault();
   const [exporting, setExporting] = useState(false);
+  const preparedRef = useRef<BackupFile | null>(null);
+  const exportBackupRef = useRef(exportBackup);
+  exportBackupRef.current = exportBackup;
+
+  useEffect(() => {
+    preparedRef.current = null;
+    if (status !== "unlocked") return;
+    let cancelled = false;
+    exportBackupRef
+      .current()
+      .then((backup) => {
+        if (!cancelled) preparedRef.current = backup;
+      })
+      .catch(() => {
+        if (!cancelled) preparedRef.current = null;
+      });
+    return () => {
+      cancelled = true;
+      preparedRef.current = null;
+    };
+  }, [accounts, customCategories, meta, status]);
 
   const onExport = async () => {
     setExporting(true);
     try {
       const result = await performBackupExport({
-        getBackup: exportBackup,
+        getBackup: async () => preparedRef.current ?? exportBackupRef.current(),
         markDone: markBackupDone,
       });
       if (result === "cancelled") {
         toast.info("Backup dibatalkan", {
           description: "Belum ditandai tersimpan. Coba lagi dan simpan filenya ya.",
+        });
+      } else if (result === "downloaded-after-share-failure") {
+        toast.info("Backup terunduh", {
+          description:
+            "Menu berbagi tidak bisa dibuka, jadi file backup diunduh ke folder Download. Pindahkan ke tempat aman terpisah, misalnya Google Drive.",
         });
       } else {
         toast.success("Backup terenkripsi tersimpan", {
