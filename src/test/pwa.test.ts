@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { isRefusedHost } from "@/lib/pwa";
+import { isRefusedHost, shouldReloadOnControllerChange, UPDATE_CHECK_INTERVAL_MS } from "@/lib/pwa";
 
 // The worker must register on the published app (or it can never open
 // offline) and must stay off Lovable preview/dev hosts (stale previews).
@@ -28,5 +28,28 @@ describe("isRefusedHost", () => {
     expect(isRefusedHost("abc.lovableproject.com")).toBe(true);
     expect(isRefusedHost("abc.lovableproject-dev.com")).toBe(true);
     expect(isRefusedHost("beta.lovable.dev")).toBe(true);
+  });
+});
+
+// A published update must reach the installed app on its own: the new
+// worker (skipWaiting + clientsClaim) takes control, and the page reloads
+// once to show it. First install must not reload (page is already newest),
+// and a second controllerchange must not loop.
+describe("shouldReloadOnControllerChange", () => {
+  it("reloads when a new worker takes over an already-controlled page", () => {
+    expect(shouldReloadOnControllerChange(true, false)).toBe(true);
+  });
+
+  it("does not reload on first install", () => {
+    expect(shouldReloadOnControllerChange(false, false)).toBe(false);
+  });
+
+  it("never reloads twice", () => {
+    expect(shouldReloadOnControllerChange(true, true)).toBe(false);
+    expect(shouldReloadOnControllerChange(false, true)).toBe(false);
+  });
+
+  it("re-checks for updates hourly while the app stays open", () => {
+    expect(UPDATE_CHECK_INTERVAL_MS).toBe(60 * 60 * 1000);
   });
 });

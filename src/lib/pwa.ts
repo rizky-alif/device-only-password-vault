@@ -8,6 +8,21 @@
  * hint why — Chrome just showed its own "you are offline" page.
  */
 const SW_PATH = "/sw.js";
+/** How often an open app re-checks for a published update. */
+export const UPDATE_CHECK_INTERVAL_MS = 60 * 60 * 1000;
+
+/**
+ * Reload only when a NEW worker takes over a page an older worker already
+ * controlled (a published update). Never on first install (no controller
+ * yet — the page is already the newest version) and never twice, so a
+ * controllerchange loop cannot reload the app forever.
+ */
+export function shouldReloadOnControllerChange(
+  hadController: boolean,
+  alreadyReloaded: boolean,
+): boolean {
+  return hadController && !alreadyReloaded;
+}
 const PROJECT_ID = "58727ef8-622f-4d78-b490-0eb4335f8823";
 const PREVIEW_LABEL = /^(?:id-preview|preview)(?:-[a-z0-9]+)?--.+$/;
 const PREVIEW_SUFFIXES = [".lovable.app", ".gpt-eng.com", ".gptengineer.run"];
@@ -76,18 +91,53 @@ export async function setupServiceWorker() {
       await unregisterOurWorker();
       return;
     }
-    const { registerSW } = await import("virtual:pwa-register");
-    registerSW({
-      immediate: true,
-      onOfflineReady: () => {
+    // Register directly instead of via virtual:pwa-register: that helper
+    // cannot pass updateViaCache, so the browser may answer update checks
+    // from its HTTP cache and the installed app keeps running an old
+    // version for hours after a publish (observed 2026-12-12: reopening
+    // the PWA repeatedly never picked up the new release). With
+    // updateViaCache "none" every check fetches /sw.js fresh. Clearing
+    // site data to force an update is NOT an option here — it deletes
+    // the vault itself.
+    const hadController = Boolean(navigator.serviceWorker.controller);
+    let reloading = false;
+    navigator.serviceWorker.addEventListener("controllerchange", () => {
+      if (!shouldReloadOnControllerChange(hadController, reloading)) return;
+      reloading = true;
+      window.location.reload();
+    });
+
+    const registration = await navigator.serviceWorker.register(SW_PATH, {
+      scope: "/",
+      updateViaCache: "none",
+    });
+
+    if (!registration.active) {
+      // First install: announce once the worker is active and the app
+      // can open offline. Returning visits already have an active worker.
+      void navigator.serviceWorker.ready.then(() => {
         void import("sonner").then(({ toast }) =>
           toast.success("Ready to use offline", {
             description: "The vault now opens even without internet.",
           }),
         );
-      },
-      onRegisterError: reportOfflineSetupFailure,
+      });
+    }
+
+    // Actively look for published updates instead of waiting for the
+    // browser's throttled schedule: on load, whenever the app comes back
+    // to the foreground, and hourly while it stays open. A failed check
+    // is normal while offline, so it is logged, never toasted.
+    const checkForUpdate = () => {
+      registration.update().catch((error: unknown) => {
+        console.warn("[vault] Service worker update check failed:", error);
+      });
+    };
+    checkForUpdate();
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "visible") checkForUpdate();
     });
+    window.setInterval(checkForUpdate, UPDATE_CHECK_INTERVAL_MS);
   } catch (error) {
     reportOfflineSetupFailure(error);
   }
