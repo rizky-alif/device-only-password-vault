@@ -1,5 +1,5 @@
-import { ArrowLeft, Loader2, Wand2 } from "lucide-react";
-import { useState } from "react";
+import { AlertTriangle, ArrowLeft, Check, Loader2, Wand2 } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
@@ -10,6 +10,7 @@ import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { categoryIcon } from "@/lib/vault/categories";
 import { DEFAULT_GENERATOR, generatePassword } from "@/lib/vault/generator";
+import { AccountAutosave, isAutosavable, type AutosaveStatus } from "@/lib/vault/autosave";
 import { useVault } from "@/lib/vault/store";
 import type { AccountInput } from "@/lib/vault/types";
 
@@ -26,7 +27,7 @@ export function AccountForm({
   back: () => void;
   onSaved: (id: string) => void;
 }) {
-  const { accounts, categories, saveAccount } = useVault();
+  const { accounts, categories, saveAccount, deleteAccount } = useVault();
   const existing = id ? accounts.find((a) => a.id === id) : undefined;
   const [form, setForm] = useState<AccountInput>(() => ({
     name: existing?.name ?? "",
@@ -40,7 +41,70 @@ export function AccountForm({
   }));
   const [touched, setTouched] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [autosaveStatus, setAutosaveStatus] = useState<AutosaveStatus>(existing ? "saved" : "idle");
   const set = <K extends keyof AccountInput>(k: K, v: AccountInput[K]) => setForm((f) => ({ ...f, [k]: v }));
+
+  // Auto-save pintar: valid drafts (name + password) save themselves ~1s
+  // after typing stops, through the same encrypted store as manual saving.
+  // The draft itself is only ever held in memory.
+  const storeRef = useRef({ saveAccount, deleteAccount });
+  storeRef.current = { saveAccount, deleteAccount };
+  const autosaveRef = useRef<AccountAutosave | null>(null);
+  if (!autosaveRef.current) {
+    autosaveRef.current = new AccountAutosave({
+      initial: existing,
+      save: (input, ex) => storeRef.current.saveAccount(input, ex),
+      remove: (accountId) => storeRef.current.deleteAccount(accountId),
+      onState: setAutosaveStatus,
+      onSaved: () => {
+        toast.success("Tersimpan", {
+          id: "account-autosave",
+          duration: 6000,
+          action: {
+            label: "Undo",
+            onClick: () => void autosaveRef.current?.undo(),
+          },
+        });
+      },
+      onUndo: (restored) => {
+        if (restored) setForm(restored);
+        toast("Auto-save dibatalkan", { id: "account-autosave" });
+      },
+      onError: (err) => {
+        // Locking the vault mid-edit drops the in-memory draft quietly;
+        // anything else must be visible, never swallowed.
+        if (err instanceof Error && err.message === "Vault is locked") return;
+        toast.error(err instanceof Error ? err.message : "Gagal menyimpan otomatis", {
+          id: "account-autosave-error",
+        });
+      },
+    });
+  }
+  const autosave = autosaveRef.current;
+
+  useEffect(() => {
+    autosave.update(form);
+  }, [autosave, form]);
+
+  // Leaving via tab navigation etc. flushes a pending valid draft.
+  useEffect(() => {
+    return () => {
+      void autosave.dispose();
+    };
+  }, [autosave]);
+
+  const close = async (finish: boolean) => {
+    if (finish && !isAutosavable(form)) {
+      setTouched(true);
+      return;
+    }
+    setBusy(true);
+    const saved = await autosave.flush();
+    setBusy(false);
+    if (autosave.status === "error") return; // stay so the user can retry
+    if (finish && saved) onSaved(saved.id);
+    else back();
+  };
 
   const nameErr = touched && !form.name.trim() ? "Account name is required" : null;
   const pwErr = touched && !form.password ? "Password is required" : null;
@@ -48,30 +112,55 @@ export function AccountForm({
 
   return (
     <div>
-      <Button variant="ghost" className="-ml-3 mb-2" onClick={back}>
-        <ArrowLeft /> Cancel
+      <Button
+        variant="ghost"
+        className="-ml-3 mb-2"
+        onClick={() => void close(false)}
+        disabled={busy}
+      >
+        <ArrowLeft /> Kembali
       </Button>
-      <PageHeading title={existing ? "Edit Account" : "Add Account"} subtitle="Encrypted on this device before saving" />
+      <PageHeading
+        title={existing ? "Edit Account" : "Add Account"}
+        subtitle="Encrypted on this device before saving"
+      />
+      <p
+        aria-live="polite"
+        className="mb-4 flex items-center gap-1.5 text-xs text-muted-foreground"
+      >
+        {autosaveStatus === "saved" && (
+          <>
+            <Check className="h-3.5 w-3.5 text-emerald-500" /> Tersimpan
+          </>
+        )}
+        {autosaveStatus === "saving" && (
+          <>
+            <Loader2 className="h-3.5 w-3.5 animate-spin" /> Menyimpan…
+          </>
+        )}
+        {autosaveStatus === "pending" && "Belum tersimpan — menyimpan otomatis…"}
+        {autosaveStatus === "idle" && "Tersimpan otomatis setelah nama & password terisi"}
+        {autosaveStatus === "invalid" && (
+          <>
+            <AlertTriangle className="h-3.5 w-3.5 text-amber-500" />
+            Nama & password wajib terisi — versi tersimpan terakhir tetap aman
+          </>
+        )}
+        {autosaveStatus === "unsaved" && "Belum tersimpan — ubah sedikit untuk menyimpan lagi"}
+        {autosaveStatus === "error" && (
+          <>
+            <AlertTriangle className="h-3.5 w-3.5 text-destructive" />
+            Gagal menyimpan — akan dicoba lagi saat kamu mengubah isi
+          </>
+        )}
+      </p>
 
       <form
         noValidate
         className="space-y-4"
-        onSubmit={async (e) => {
+        onSubmit={(e) => {
           e.preventDefault();
-          setTouched(true);
-          if (!form.name.trim() || !form.password) return;
-          setBusy(true);
-          try {
-            const saved = await saveAccount(
-              { ...form, username: form.username.trim(), email: form.email.trim(), url: form.url.trim() },
-              existing,
-            );
-            toast.success(existing ? "Account updated" : "Account saved");
-            onSaved(saved.id);
-          } catch (err) {
-            toast.error(err instanceof Error ? err.message : "Could not save account");
-            setBusy(false);
-          }
+          void close(true);
         }}
       >
         <Panel className="space-y-4">
@@ -138,12 +227,18 @@ export function AccountForm({
         </Panel>
 
         <div className="grid grid-cols-2 gap-3">
-          <Button type="button" variant="subtle" size="lg" onClick={back} disabled={busy}>
-            Cancel
+          <Button
+            type="button"
+            variant="subtle"
+            size="lg"
+            onClick={() => void close(false)}
+            disabled={busy}
+          >
+            Kembali
           </Button>
           <Button type="submit" size="lg" disabled={busy}>
             {busy && <Loader2 className="animate-spin" />}
-            Save Account
+            Selesai
           </Button>
         </div>
       </form>
