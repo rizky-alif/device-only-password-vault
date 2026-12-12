@@ -178,3 +178,6 @@
     transform: translateX(6px);
   }
 }
+#lovable-badge {
+  display: none !important;
+}
