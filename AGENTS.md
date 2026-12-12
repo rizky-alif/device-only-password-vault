@@ -32,7 +32,7 @@ use the editor.
 ## Project rules
 
 - Vitest aliases `virtual:pwa-register` to `src/test/pwa-register-stub.ts` — the offline plugin is not loaded in tests, so its virtual module would otherwise fail to resolve.
-- The offline worker must be written to `dist/client` (VitePWA `outDir` + `globDirectory`) and precache `/` with a per-build revision — only `dist/client` is served as static files, and the server-rendered app has no `index.html` to precache.
+- The offline worker must be written to the actual client output directory (VitePWA `outDir` + `globDirectory`): `dist/client` inside the Lovable sandbox, `.output/public` in every other build — the Lovable config pins nitro's publicDir to `dist/client` only in the sandbox, so hard-coding it makes non-sandbox builds precache nothing and write `sw.js` where it is never served. It must precache `/` with a per-build revision (the server-rendered app has no `index.html` to precache) and use it as the navigation fallback. Registration failures must be surfaced, never swallowed.
 - Quick unlock (PIN / biometrics) lives only in the separate IndexedDB `quick` store, wraps the existing DEK with a PIN- or PRF-derived key sealed by a non-extractable device key, and is cleared on restore/wipe — backups must never contain it and the Master Password stays the recovery key.
 - Biometric unlock requires the WebAuthn PRF extension; without PRF it is not offered, because a plain assertion yields no secret that can protect the key offline.
 - Failed PIN attempts are recorded before the PIN is checked, so closing the app mid-check cannot grant extra tries.
