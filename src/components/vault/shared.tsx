@@ -1,5 +1,12 @@
 import { Check, Copy, Eye, EyeOff, KeyRound, ShieldCheck, Star } from "lucide-react";
-import { forwardRef, useId, useState, type ComponentProps, type ReactNode } from "react";
+import {
+  forwardRef,
+  useId,
+  useState,
+  type ComponentProps,
+  type CSSProperties,
+  type ReactNode,
+} from "react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
@@ -95,25 +102,52 @@ export function noAutofillProps(name: string) {
 type PasswordInputProps = ComponentProps<typeof Input>;
 
 /**
+ * Can this browser mask a text input with CSS (-webkit-text-security)?
+ * Chrome/Edge/Safari (incl. Chrome Android, the target) can; Firefox cannot.
+ */
+function supportsMaskedText(): boolean {
+  return (
+    typeof CSS !== "undefined" &&
+    typeof CSS.supports === "function" &&
+    CSS.supports("-webkit-text-security", "disc")
+  );
+}
+
+/**
  * Every password field in the vault — account entries, Master Password,
  * restore — carries the anti-autofill attributes unconditionally; there is
- * no opt-out. autoComplete="off" alone is ignored by Chrome for password
- * fields (it still offers "Save password?"), so this uses "new-password"
- * plus the extension ignore attributes and a non-semantic name. The forced
- * attributes come after {...props} so callers cannot override them.
+ * no opt-out. The forced attributes come after {...props} so callers cannot
+ * override them.
+ *
+ * The field is type="text" masked with -webkit-text-security, never
+ * type="password" where masking is supported: password managers key their
+ * save/update prompts on type="password", and Chrome still offered
+ * "Perbarui sandi?" (2026-12-12) despite new-password + ignore attributes +
+ * non-form markup once a credential for this origin existed in Google
+ * Password Manager. With no password field there is nothing to detect.
+ * Only where text-security is unsupported (Firefox) does it fall back to a
+ * real type="password" — visible plaintext would be worse than a prompt —
+ * keeping autoComplete="new-password" there ("off" is ignored by Chrome
+ * for password fields; for the masked text field "off" is honoured).
  */
 export const PasswordInput = forwardRef<HTMLInputElement, PasswordInputProps>(
-  function PasswordInput({ className, ...props }, ref) {
+  function PasswordInput({ className, style, ...props }, ref) {
     const [show, setShow] = useState(false);
     const uid = useId().replace(/:/g, "");
+    const masked = supportsMaskedText();
     return (
       <div className="relative">
         <Input
           ref={ref}
           {...props}
-          type={show ? "text" : "password"}
-          autoComplete="new-password"
+          type={masked || show ? "text" : "password"}
+          autoComplete={masked ? "off" : "new-password"}
           {...noAutofillProps(`mpv-secret-${uid}`)}
+          style={
+            masked
+              ? ({ ...style, WebkitTextSecurity: show ? "none" : "disc" } as CSSProperties)
+              : style
+          }
           className={cn("pr-12 font-mono tracking-wide", className)}
         />
         <Button
