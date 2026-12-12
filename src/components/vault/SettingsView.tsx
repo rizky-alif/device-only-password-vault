@@ -24,10 +24,13 @@ import {
 } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { backupReminder, backupReminderText, formatBackupDate } from "@/lib/vault/backup";
 import { WrongPasswordError } from "@/lib/vault/crypto";
+import { getPersistentStorageStatus, requestPersistentStorage } from "@/lib/vault/db";
 import { useVault } from "@/lib/vault/store";
 import { MIN_MASTER_PASSWORD_LENGTH } from "@/lib/vault/vault";
 
+import { useBackupExport } from "./BackupReminder";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { QuickUnlockSettings } from "./QuickUnlockSettings";
 import { RestoreBackupDialog } from "./RestoreBackupDialog";
@@ -119,51 +122,58 @@ function ChangePasswordDialog({ open, onOpenChange }: { open: boolean; onOpenCha
 }
 
 function useStorageInfo() {
-  const [info, setInfo] = useState<{ persisted: boolean | null; usage?: number | undefined; quota?: number | undefined }>({ persisted: null });
+  const [info, setInfo] = useState<{
+    status: "persisted" | "not-persisted" | "unsupported" | null;
+    usage?: number | undefined;
+    quota?: number | undefined;
+  }>({ status: null });
+  const refresh = async () => {
+    const status = await getPersistentStorageStatus();
+    let usage: number | undefined;
+    let quota: number | undefined;
+    try {
+      const est = navigator.storage?.estimate ? await navigator.storage.estimate() : {};
+      usage = est.usage;
+      quota = est.quota;
+    } catch {
+      /* estimate is optional */
+    }
+    setInfo({ status, usage, quota });
+  };
   useEffect(() => {
-    (async () => {
-      try {
-        const persisted = navigator.storage?.persisted ? await navigator.storage.persisted() : null;
-        const est = navigator.storage?.estimate ? await navigator.storage.estimate() : {};
-        setInfo({ persisted, usage: est.usage, quota: est.quota });
-      } catch {
-        /* ignore */
-      }
-    })();
+    void refresh();
   }, []);
-  return info;
+  const requestProtection = async () => {
+    const status = await requestPersistentStorage();
+    await refresh();
+    if (status === "persisted") {
+      toast.success("Penyimpanan terlindungi", {
+        description: "Browser tidak akan menghapus Vault otomatis saat penyimpanan penuh.",
+      });
+    } else if (status === "not-persisted") {
+      toast.info("Belum terlindungi", {
+        description:
+          "Browser belum mengizinkan. Tetap buat backup file secara rutin ya, itu perlindungan utamanya.",
+      });
+    } else {
+      toast.info("Tidak didukung di browser ini", {
+        description: "Backup file rutin adalah perlindungan utamanya.",
+      });
+    }
+  };
+  return { ...info, requestProtection };
 }
 
 const mb = (n?: number) => (n === undefined ? "?" : `${(n / 1024 / 1024).toFixed(1)} MB`);
 
 export function SettingsView() {
-  const { meta, accounts, setAutoLock, exportBackup, lock, wipe } = useVault();
+  const { meta, accounts, setAutoLock, backupState, lock, wipe } = useVault();
   const [cpOpen, setCpOpen] = useState(false);
   const [restoreOpen, setRestoreOpen] = useState(false);
   const [wipeOpen, setWipeOpen] = useState(false);
-  const [exporting, setExporting] = useState(false);
   const storage = useStorageInfo();
-
-  const onExport = async () => {
-    setExporting(true);
-    try {
-      const backup = await exportBackup();
-      const blob = new Blob([JSON.stringify(backup, null, 2)], { type: "application/json" });
-      const href = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = href;
-      a.download = `my-password-vault-backup-${new Date().toISOString().slice(0, 10)}.json`;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      setTimeout(() => URL.revokeObjectURL(href), 1000);
-      toast.success("Encrypted backup downloaded", { description: "Keep the file somewhere safe." });
-    } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Export failed");
-    } finally {
-      setExporting(false);
-    }
-  };
+  const { exporting, onExport } = useBackupExport();
+  const reminder = backupReminder(backupState);
 
   return (
     <div className="space-y-5">
@@ -202,20 +212,39 @@ export function SettingsView() {
       <QuickUnlockSettings />
 
       <Panel>
-        <PanelTitle>Backup</PanelTitle>
+        <PanelTitle>Backup Vault</PanelTitle>
         <div className="mb-3 flex gap-2.5 rounded-xl border border-warning/30 bg-warning-tint p-3 text-sm text-warning">
           <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
-          <p>
-            Backups stay encrypted with your current Master Password. Store them in a safe place (for example
-            a private cloud drive or USB stick) — you will need that password to restore.
-          </p>
+          <div className="space-y-1.5">
+            <p>
+              <strong>Jangan hapus “Cookie dan data situs” di Chrome.</strong> Itu ikut menghapus
+              Vault lokal di HP ini, dan password yang belum di-backup tidak bisa dikembalikan.
+            </p>
+            <p>
+              File backup tetap terenkripsi dengan Master Password kamu. Simpan file-nya di tempat
+              aman terpisah dari HP/browser ini (misalnya Google Drive atau flashdisk). Master
+              Password adalah kunci pemulihannya dan tidak bisa direset kalau lupa.
+            </p>
+            {reminder && <p className="font-semibold">{backupReminderText(reminder)}</p>}
+          </div>
         </div>
-        <Row icon={Download} title="Export encrypted backup" text={`${accounts.length} account(s), no plaintext passwords.`}>
+        <Row
+          icon={Download}
+          title="Export backup terenkripsi"
+          text={
+            <>
+              {accounts.length} akun, tanpa password polos.{" "}
+              {backupState.lastBackupAt
+                ? `Backup terakhir: ${formatBackupDate(backupState.lastBackupAt)}.`
+                : "Belum pernah backup."}
+            </>
+          }
+        >
           <Button variant="subtle" onClick={onExport} disabled={exporting}>
-            {exporting ? <Loader2 className="animate-spin" /> : <Download />} Export
+            {exporting ? <Loader2 className="animate-spin" /> : <Download />} Export backup
           </Button>
         </Row>
-        <Row icon={Upload} title="Import backup" text="Replaces all accounts on this device after verification.">
+        <Row icon={Upload} title="Import backup" text="Mengganti semua akun di perangkat ini setelah terverifikasi.">
           <Button variant="subtle" onClick={() => setRestoreOpen(true)}>
             <Upload /> Import
           </Button>
@@ -223,20 +252,47 @@ export function SettingsView() {
       </Panel>
 
       <Panel>
-        <PanelTitle>Storage</PanelTitle>
+        <PanelTitle>Penyimpanan &amp; perlindungan</PanelTitle>
         <Row
           icon={HardDrive}
-          title="Stored on this device only"
+          title="Tersimpan di perangkat ini saja"
           text={
             <>
-              Data is kept in this browser and does not sync to other devices. Clearing browser data,
-              uninstalling the browser, or losing your phone deletes it permanently unless you have a backup.
+              Data Vault hanya ada di browser ini dan tidak sinkron ke perangkat lain. Menghapus
+              data browser, menghapus browser, atau HP hilang akan menghapusnya permanen kalau
+              kamu tidak punya file backup.
               <span className="mt-1.5 block text-xs">
-                Protected from automatic cleanup: {storage.persisted === null ? "unknown" : storage.persisted ? "yes" : "no (browser decides)"} · Used {mb(storage.usage)} of {mb(storage.quota)}
+                Terpakai {mb(storage.usage)} dari {mb(storage.quota)}
               </span>
             </>
           }
         />
+        <Row
+          icon={ShieldCheck}
+          title={
+            storage.status === null
+              ? "Memeriksa perlindungan penyimpanan…"
+              : storage.status === "persisted"
+                ? "Penyimpanan terlindungi"
+                : storage.status === "not-persisted"
+                  ? "Belum terlindungi"
+                  : "Tidak didukung di browser ini"
+          }
+          text={
+            <>
+              Perlindungan ini mencegah browser menghapus Vault otomatis saat penyimpanan penuh.
+              Tapi perlindungan ini <strong>tidak</strong> bisa mencegah penghapusan manual:
+              menghapus “Cookie dan data situs” di Chrome tetap menghapus Vault lokal. Karena itu
+              file backup tetap wajib.
+            </>
+          }
+        >
+          {storage.status === "not-persisted" && (
+            <Button variant="subtle" onClick={storage.requestProtection}>
+              Minta perlindungan
+            </Button>
+          )}
+        </Row>
       </Panel>
 
       <Panel className="border-destructive/40">

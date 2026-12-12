@@ -30,6 +30,20 @@ export type VaultMeta = {
 
 export type EncryptedRecord = EncryptedBlob & { id: string };
 
+/**
+ * Non-secret backup tracking, stored as its own IndexedDB `meta` record.
+ * Never exported inside a backup file; cleared on restore/wipe.
+ */
+export type BackupState = {
+  id: "backup-state";
+  /** Epoch ms of the last completed export, or null if never backed up. */
+  lastBackupAt: number | null;
+  /** True when vault contents changed after the last completed backup. */
+  changedSinceBackup: boolean;
+};
+
+export type PersistentStorageStatus = "persisted" | "not-persisted" | "unsupported";
+
 export type Account = {
   id: string;
   name: string;

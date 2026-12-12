@@ -1,9 +1,10 @@
 import { openDB, type DBSchema, type IDBPDatabase } from "idb";
 
-import type { EncryptedRecord, QuickUnlockRecord, VaultMeta } from "./types";
+import type { BackupState, EncryptedRecord, PersistentStorageStatus, QuickUnlockRecord, VaultMeta } from "./types";
 
 interface VaultDB extends DBSchema {
-  meta: { key: string; value: VaultMeta };
+  /** Vault meta plus the non-secret backup-state record. */
+  meta: { key: string; value: VaultMeta | BackupState };
   records: { key: string; value: EncryptedRecord };
   /** Device-only quick unlock (PIN / biometrics). Never exported. */
   quick: { key: string; value: QuickUnlockRecord };
@@ -58,7 +59,12 @@ async function run<T>(fn: (db: IDBPDatabase<VaultDB>) => Promise<T>): Promise<T>
   }
 }
 
-export const readMeta = () => run((db) => db.get("meta", "vault"));
+export const readMeta = () =>
+  run(async (db) => (await db.get("meta", "vault")) as VaultMeta | undefined);
+export const readBackupState = () =>
+  run(async (db) => (await db.get("meta", "backup-state")) as BackupState | undefined);
+export const writeBackupState = (state: BackupState) =>
+  run((db) => db.put("meta", state).then(() => undefined));
 export const writeMeta = (meta: VaultMeta) => run((db) => db.put("meta", meta).then(() => undefined));
 export const readRecords = () => run((db) => db.getAll("records"));
 
@@ -106,14 +112,30 @@ export const wipeVault = () =>
     ]);
   });
 
-/** Ask the browser not to evict our data under storage pressure. */
-export async function requestPersistentStorage() {
+/**
+ * Persistent-storage status. "persisted" only protects against automatic
+ * eviction under storage pressure — it does NOT protect against the user
+ * manually clearing Chrome "Cookie dan data situs" (site data).
+ */
+export async function getPersistentStorageStatus(): Promise<PersistentStorageStatus> {
   try {
-    if (navigator.storage?.persist && !(await navigator.storage.persisted())) {
+    if (!navigator.storage?.persisted) return "unsupported";
+    return (await navigator.storage.persisted()) ? "persisted" : "not-persisted";
+  } catch {
+    return "unsupported";
+  }
+}
+
+/** Ask the browser not to evict our data under storage pressure. */
+export async function requestPersistentStorage(): Promise<PersistentStorageStatus> {
+  try {
+    if (!navigator.storage?.persist || !navigator.storage?.persisted) return "unsupported";
+    if (!(await navigator.storage.persisted())) {
       await navigator.storage.persist();
     }
+    return getPersistentStorageStatus();
   } catch {
-    /* best effort */
+    return getPersistentStorageStatus();
   }
 }
 

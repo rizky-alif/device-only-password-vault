@@ -1,0 +1,77 @@
+import { AlertTriangle, Download, Loader2 } from "lucide-react";
+import { useState } from "react";
+import { toast } from "sonner";
+
+import { Button } from "@/components/ui/button";
+import { backupReminder, backupReminderText, performBackupExport } from "@/lib/vault/backup";
+import { useVault } from "@/lib/vault/store";
+
+/**
+ * Export flow shared by Dashboard banner + Settings: Web Share with file on
+ * Android when supported, JSON download fallback. Last-backup is marked only
+ * after the share/download completes; cancelling never marks it.
+ */
+export function useBackupExport() {
+  const { exportBackup, markBackupDone } = useVault();
+  const [exporting, setExporting] = useState(false);
+
+  const onExport = async () => {
+    setExporting(true);
+    try {
+      const result = await performBackupExport({
+        getBackup: exportBackup,
+        markDone: markBackupDone,
+      });
+      if (result === "cancelled") {
+        toast.info("Backup dibatalkan", {
+          description: "Belum ditandai tersimpan. Coba lagi dan simpan filenya ya.",
+        });
+      } else {
+        toast.success("Backup terenkripsi tersimpan", {
+          description:
+            "Simpan file backup di tempat aman terpisah dari HP/browser ini, misalnya Google Drive atau flashdisk.",
+        });
+      }
+    } catch (e) {
+      toast.error("Backup gagal", {
+        description: e instanceof Error ? e.message : "Coba lagi ya.",
+      });
+    } finally {
+      setExporting(false);
+    }
+  };
+
+  return { exporting, onExport };
+}
+
+/**
+ * Persistent backup reminder. Not dismissible: it stays until a backup is
+ * actually completed, and reappears when contents change or backup is stale.
+ */
+export function BackupReminderBanner() {
+  const { backupState } = useVault();
+  const { exporting, onExport } = useBackupExport();
+  const reminder = backupReminder(backupState);
+  if (!reminder) return null;
+
+  return (
+    <div
+      role="alert"
+      className="flex gap-3 rounded-2xl border border-warning/40 bg-warning-tint p-4 text-sm text-warning shadow-card"
+    >
+      <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0" />
+      <div className="min-w-0 flex-1">
+        <p className="font-semibold">Segera buat backup Vault</p>
+        <p className="mt-0.5">{backupReminderText(reminder)}</p>
+        <p className="mt-1">
+          Jangan hapus <strong>“Cookie dan data situs”</strong> di Chrome — itu ikut menghapus Vault
+          lokal di HP ini.
+        </p>
+        <Button size="sm" className="mt-3" onClick={onExport} disabled={exporting}>
+          {exporting ? <Loader2 className="animate-spin" /> : <Download />}
+          Export backup sekarang
+        </Button>
+      </div>
+    </div>
+  );
+}

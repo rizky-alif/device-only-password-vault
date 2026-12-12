@@ -6,6 +6,7 @@ import { categoryIcon } from "@/lib/vault/categories";
 import { searchAccounts } from "@/lib/vault/search";
 import { useVault } from "@/lib/vault/store";
 
+import { BackupReminderBanner } from "./BackupReminder";
 import type { Navigate } from "./nav";
 import { SearchBar } from "./SearchBar";
 import { AccountAvatar, AccountRow, EmptyState, Panel, PanelTitle } from "./shared";
@@ -47,6 +48,8 @@ export function Dashboard({
           <Plus /> Add Account
         </Button>
       </div>
+
+      <BackupReminderBanner />
 
       <div className="grid grid-cols-2 gap-3">
         <div className="rounded-2xl border border-border bg-card p-4 shadow-card">

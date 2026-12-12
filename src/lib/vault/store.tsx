@@ -10,9 +10,18 @@ import {
 } from "react";
 
 import { allCategories } from "./categories";
-import { requestPersistentStorage } from "./db";
+import { EMPTY_BACKUP_STATE } from "./backup";
+import { readBackupState, requestPersistentStorage, writeBackupState } from "./db";
 import * as quickUnlock from "./quick";
-import type { Account, AccountInput, BackupFile, QuickUnlockStatus, VaultMeta, VaultPrefs } from "./types";
+import type {
+  Account,
+  AccountInput,
+  BackupFile,
+  BackupState,
+  QuickUnlockStatus,
+  VaultMeta,
+  VaultPrefs,
+} from "./types";
 import * as vault from "./vault";
 import { evaluatePrf, forgetCredential } from "./webauthn";
 
@@ -52,6 +61,9 @@ type Ctx = {
   setAutoLock: (minutes: number) => Promise<void>;
   changePassword: (current: string, next: string) => Promise<void>;
   exportBackup: () => Promise<BackupFile>;
+  /** Non-secret backup tracking (last backup + changed flag). */
+  backupState: BackupState;
+  markBackupDone: (at: number) => Promise<void>;
   restoreBackup: (backup: BackupFile, verified: vault.UnlockedVault) => Promise<void>;
   wipe: () => Promise<void>;
 };
@@ -68,6 +80,9 @@ export function VaultProvider({ children }: { children: ReactNode }) {
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [prefs, setPrefs] = useState<VaultPrefs>({ customCategories: [] });
   const [quick, setQuick] = useState<QuickUnlockStatus>(quickUnlock.EMPTY_QUICK_STATUS);
+  const [backupState, setBackupState] = useState<BackupState>(EMPTY_BACKUP_STATE);
+  const backupStateRef = useRef<BackupState>(EMPTY_BACKUP_STATE);
+  backupStateRef.current = backupState;
   // The DEK lives only in memory (non-extractable CryptoKey) while unlocked.
   const dekRef = useRef<CryptoKey | null>(null);
   const metaRef = useRef<VaultMeta | null>(null);
@@ -100,6 +115,9 @@ export function VaultProvider({ children }: { children: ReactNode }) {
     setLockReason(null);
     setStatus("unlocked");
     void requestPersistentStorage();
+    void readBackupState()
+      .then((b) => setBackupState(b ?? EMPTY_BACKUP_STATE))
+      .catch(() => setBackupState(EMPTY_BACKUP_STATE));
   }, []);
 
   const refreshQuick = useCallback(async () => {
@@ -151,16 +169,35 @@ export function VaultProvider({ children }: { children: ReactNode }) {
   }, [status, meta, lock]);
 
   const value = useMemo<Ctx>(() => {
+    const markChangedSinceBackup = async () => {
+      const cur = backupStateRef.current;
+      if (cur.changedSinceBackup) return;
+      const next: BackupState = { ...cur, changedSinceBackup: true };
+      setBackupState(next);
+      try {
+        await writeBackupState(next);
+      } catch {
+        /* in-memory flag still shows the reminder this session */
+      }
+    };
+
     const persistPrefs = async (next: VaultPrefs) => {
       const { dek, meta: m } = requireDek();
       const updated = await vault.savePrefs(dek, m, next);
       setMeta(updated);
       setPrefs(next);
+      await markChangedSinceBackup();
     };
 
     return {
       status,
       error,
+      backupState,
+      markBackupDone: async (at) => {
+        const next: BackupState = { id: "backup-state", lastBackupAt: at, changedSinceBackup: false };
+        await writeBackupState(next);
+        setBackupState(next);
+      },
       lockReason,
       meta,
       accounts,
@@ -221,18 +258,21 @@ export function VaultProvider({ children }: { children: ReactNode }) {
         const { dek } = requireDek();
         const saved = await vault.saveAccount(dek, input, existing);
         setAccounts((list) => [saved, ...list.filter((a) => a.id !== saved.id)]);
+        await markChangedSinceBackup();
         return saved;
       },
       deleteAccount: async (id) => {
         requireDek();
         await vault.deleteAccount(id);
         setAccounts((list) => list.filter((a) => a.id !== id));
+        await markChangedSinceBackup();
       },
       toggleFavorite: async (account) => {
         const { dek } = requireDek();
         const { id: _id, createdAt: _c, updatedAt: _u, ...rest } = account;
         const saved = await vault.saveAccount(dek, { ...rest, favorite: !account.favorite }, account);
         setAccounts((list) => list.map((a) => (a.id === saved.id ? saved : a)));
+        await markChangedSinceBackup();
       },
       addCategory: async (name) => {
         const clean = name.trim().slice(0, 40);
@@ -266,10 +306,25 @@ export function VaultProvider({ children }: { children: ReactNode }) {
       changePassword: async (current, next) => {
         const { meta: m } = requireDek();
         setMeta(await vault.changeMasterPassword(m, current, next));
+        await markChangedSinceBackup();
       },
       exportBackup: async () => vault.exportBackup(requireDek().meta),
       restoreBackup: async (backup, verified) => {
         await vault.restoreBackup(backup);
+        // Restored contents match the backup file, so they count as backed
+        // up as of that file's export time (stale reminder still applies).
+        const exportedAt = Date.parse(backup.exportedAt);
+        const restored: BackupState = {
+          id: "backup-state",
+          lastBackupAt: Number.isFinite(exportedAt) ? exportedAt : Date.now(),
+          changedSinceBackup: false,
+        };
+        try {
+          await writeBackupState(restored);
+        } catch {
+          /* reminder will simply ask for a fresh backup */
+        }
+        setBackupState(restored);
         applyUnlocked(verified);
         await refreshQuick();
       },
@@ -280,12 +335,13 @@ export function VaultProvider({ children }: { children: ReactNode }) {
         setAccounts([]);
         setPrefs({ customCategories: [] });
         setQuick(quickUnlock.EMPTY_QUICK_STATUS);
+        setBackupState(EMPTY_BACKUP_STATE);
         setLockReason(null);
         setStatus("setup");
       },
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [status, error, lockReason, meta, accounts, prefs, quick, lock, applyUnlocked, refreshQuick]);
+  }, [status, error, lockReason, meta, accounts, prefs, quick, backupState, lock, applyUnlocked, refreshQuick]);
 
   return <VaultContext.Provider value={value}>{children}</VaultContext.Provider>;
 }
