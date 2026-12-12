@@ -47,10 +47,30 @@ export function formatBackupDate(ts: number): string {
   }).format(new Date(ts));
 }
 
-export function backupFilename(now = new Date()): string {
+function backupDateStamp(now: Date): string {
   const pad = (n: number) => String(n).padStart(2, "0");
-  return `brankas-backup-${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}.json`;
+  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
 }
+
+/** Download fallback filename: a plain .json backup file. */
+export function backupFilename(now = new Date()): string {
+  return `brankas-backup-${backupDateStamp(now)}.json`;
+}
+
+/**
+ * Share-sheet filename: .txt + text/plain. Chrome on Android only shares
+ * files whose extension AND MIME type are on its allowlist — a .json name
+ * is rejected (canShare false / NotAllowedError "Permission denied") even
+ * when the File is typed text/plain, so the share sheet never appeared and
+ * export always fell back to download. The payload is byte-identical; only
+ * the shared name differs. Restore accepts both .json and .txt backups.
+ */
+export function backupShareFilename(now = new Date()): string {
+  return `brankas-backup-${backupDateStamp(now)}.txt`;
+}
+
+/** File-picker accept list for restore: downloaded .json and shared .txt. */
+export const BACKUP_FILE_ACCEPT = "application/json,.json,text/plain,.txt";
 
 export type BackupExportResult =
   "shared" | "downloaded" | "downloaded-after-share-failure" | "cancelled";
@@ -79,12 +99,13 @@ function downloadBackup(text: string, filename: string): void {
  * existing exportBackup format, so restore stays byte-compatible.
  * Cancelling the share sheet returns "cancelled" instead of throwing.
  *
- * The shared File is typed text/plain (filename stays .json): Chrome on
- * Android rejects sharing application/json files with NotAllowedError
- * ("Permission denied") even when canShare() returned true, which left the
- * export dead-ending in an error toast. Any other share rejection also
- * falls back to a download — export must never dead-end when a download
- * would work. Only a user cancel (AbortError) skips the fallback.
+ * The shared File is named .txt and typed text/plain (see
+ * backupShareFilename): Chrome on Android rejects sharing .json files —
+ * application/json-typed ones with NotAllowedError "Permission denied"
+ * despite canShare(), and .json-named text/plain ones silently — so the
+ * Drive share sheet never appeared. Any share rejection still falls back
+ * to a .json download — export must never dead-end when a download would
+ * work. Only a user cancel (AbortError) skips the fallback.
  */
 export async function shareOrDownloadBackup(
   backup: BackupFile,
@@ -93,7 +114,7 @@ export async function shareOrDownloadBackup(
   const filename = backupFilename(now);
   const text = JSON.stringify(backup, null, 2);
   const nav = navigator as unknown as ShareNavigator;
-  const file = new File([text], filename, { type: "text/plain" });
+  const file = new File([text], backupShareFilename(now), { type: "text/plain" });
 
   let canShareFile = false;
   try {

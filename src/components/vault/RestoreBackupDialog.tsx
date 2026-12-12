@@ -12,6 +12,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
+import { BACKUP_FILE_ACCEPT } from "@/lib/vault/backup";
 import { WrongPasswordError } from "@/lib/vault/crypto";
 import { useVault } from "@/lib/vault/store";
 import type { BackupFile } from "@/lib/vault/types";
@@ -115,7 +116,8 @@ export function RestoreBackupDialog({
         <DialogHeader>
           <DialogTitle>Restore encrypted backup</DialogTitle>
           <DialogDescription>
-            {step === "file" && "Choose a backup file exported from My Password Vault."}
+            {step === "file" &&
+              "Choose a backup file exported from My Password Vault. A .txt file saved via Drive share is normal — it is still encrypted."}
             {step === "password" && "Enter the Master Password that was used when this backup was made."}
             {step === "confirm" && "The backup was decrypted and verified successfully."}
           </DialogDescription>
@@ -126,7 +128,7 @@ export function RestoreBackupDialog({
             <input
               ref={fileRef}
               type="file"
-              accept="application/json,.json"
+              accept={BACKUP_FILE_ACCEPT}
               className="sr-only"
               aria-label="Backup file"
               onChange={(e) => onFile(e.target.files?.[0])}
@@ -137,7 +139,7 @@ export function RestoreBackupDialog({
               className="flex w-full flex-col items-center gap-2 rounded-xl border border-dashed border-border bg-muted px-4 py-8 text-sm text-muted-foreground transition-colors hover:border-primary hover:text-foreground"
             >
               <FileUp className="h-6 w-6 text-primary-soft" />
-              Select backup file (.json)
+              Select backup file (.json / .txt)
             </button>
           </div>
         )}

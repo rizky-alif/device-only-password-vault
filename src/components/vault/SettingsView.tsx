@@ -223,7 +223,9 @@ export function SettingsView() {
             <p>
               File backup tetap terenkripsi dengan Master Password kamu. Simpan file-nya di tempat
               aman terpisah dari HP/browser ini (misalnya Google Drive atau flashdisk). Master
-              Password adalah kunci pemulihannya dan tidak bisa direset kalau lupa.
+              Password adalah kunci pemulihannya dan tidak bisa direset kalau lupa. Kalau disimpan
+              lewat menu berbagi ke Drive, file-nya bisa berakhiran .txt — itu normal, tetap
+              terenkripsi, dan Import menerimanya.
             </p>
             {reminder && <p className="font-semibold">{backupReminderText(reminder)}</p>}
           </div>

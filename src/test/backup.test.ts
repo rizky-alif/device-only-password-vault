@@ -3,8 +3,10 @@ import "fake-indexeddb/auto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
+  BACKUP_FILE_ACCEPT,
   BACKUP_STALE_MS,
   backupFilename,
+  backupShareFilename,
   backupReminder,
   EMPTY_BACKUP_STATE,
   performBackupExport,
@@ -56,6 +58,16 @@ describe("backup reminder", () => {
 describe("backup filename", () => {
   it("is dated and clear", () => {
     expect(backupFilename(new Date(2026, 11, 12))).toBe("brankas-backup-2026-12-12.json");
+  });
+
+  it("shares as .txt so Chrome Android's share allowlist accepts it", () => {
+    expect(backupShareFilename(new Date(2026, 11, 12))).toBe("brankas-backup-2026-12-12.txt");
+  });
+
+  it("restore accept list covers downloaded .json and shared .txt", () => {
+    for (const part of ["application/json", ".json", "text/plain", ".txt"]) {
+      expect(BACKUP_FILE_ACCEPT.split(",")).toContain(part);
+    }
   });
 });
 
@@ -124,10 +136,12 @@ describe("shareOrDownloadBackup", () => {
     });
     await expect(shareOrDownloadBackup(backup, new Date(2026, 11, 12))).resolves.toBe("shared");
     const arg = share.mock.calls[0]![0];
-    expect(arg.files?.[0]?.name).toBe("brankas-backup-2026-12-12.json");
-    // text/plain, not application/json: Chrome Android rejects sharing
-    // .json-typed files with NotAllowedError ("Permission denied").
+    // .txt name + text/plain type: Chrome Android's share allowlist
+    // rejects .json files (typed application/json AND named .json), so
+    // the Drive share sheet never appeared. Payload stays identical.
+    expect(arg.files?.[0]?.name).toBe("brankas-backup-2026-12-12.txt");
     expect(arg.files?.[0]?.type).toBe("text/plain");
+    expect(arg.files?.[0]?.size).toBe(new Blob([JSON.stringify(backup, null, 2)]).size);
   });
 
   it("returns cancelled on AbortError and does not download", async () => {
