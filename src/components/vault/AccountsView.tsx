@@ -1,4 +1,4 @@
-import { Plus, SearchX, KeyRound } from "lucide-react";
+import { ClipboardPaste, Plus, SearchX, KeyRound } from "lucide-react";
 import { useMemo } from "react";
 
 import { Button } from "@/components/ui/button";
@@ -32,10 +32,16 @@ export function AccountsView({
         title={category ?? "All Accounts"}
         subtitle={`${accounts.length} saved account${accounts.length === 1 ? "" : "s"}`}
         action={
-          <Button onClick={() => navigate(category ? { name: "form", category } : { name: "form" })}>
-            <Plus /> <span className="hidden sm:inline">Add Account</span>
-            <span className="sm:hidden">Add</span>
-          </Button>
+          <div className="flex shrink-0 gap-2">
+            <Button variant="subtle" onClick={() => navigate({ name: "paste" })}>
+              <ClipboardPaste /> <span className="hidden sm:inline">Tambah dari teks</span>
+              <span className="sm:hidden">Dari teks</span>
+            </Button>
+            <Button onClick={() => navigate(category ? { name: "form", category } : { name: "form" })}>
+              <Plus /> <span className="hidden sm:inline">Add Account</span>
+              <span className="sm:hidden">Add</span>
+            </Button>
+          </div>
         }
       />
       <SearchBar value={query} onChange={setQuery} />

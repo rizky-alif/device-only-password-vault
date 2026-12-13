@@ -21,6 +21,7 @@ import { CategoriesView } from "./CategoriesView";
 import { Dashboard } from "./Dashboard";
 import { FavoritesView } from "./FavoritesView";
 import { GeneratorView } from "./GeneratorView";
+import { PasteImportView } from "./PasteImportView";
 import type { TabName, View } from "./nav";
 import { SettingsView } from "./SettingsView";
 import { AppLogo } from "./shared";
@@ -35,7 +36,7 @@ const TABS: { name: TabName; label: string; short: string; icon: LucideIcon }[] 
 ];
 
 function tabOf(view: View): TabName {
-  if (view.name === "detail" || view.name === "form") return "accounts";
+  if (view.name === "detail" || view.name === "form" || view.name === "paste") return "accounts";
   return view.name;
 }
 
@@ -48,7 +49,7 @@ export function AppShell() {
   const navigate = useCallback((next: View) => {
     setStack((s) => {
       // Tabs reset the stack; detail/form views push on top.
-      if (next.name === "detail" || next.name === "form") return [...s, next];
+      if (next.name === "detail" || next.name === "form" || next.name === "paste") return [...s, next];
       return [next];
     });
   }, []);
@@ -120,6 +121,9 @@ export function AppShell() {
         {view.name === "generator" && <GeneratorView />}
         {view.name === "settings" && <SettingsView />}
         {view.name === "detail" && <AccountDetail id={view.id} back={back} navigate={navigate} />}
+        {view.name === "paste" && (
+          <PasteImportView back={back} onDone={() => navigate({ name: "accounts" })} />
+        )}
         {view.name === "form" && (
           <AccountForm
             id={view.id}

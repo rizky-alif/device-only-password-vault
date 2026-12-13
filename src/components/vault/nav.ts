@@ -8,6 +8,7 @@ export type View =
   | { name: "generator" }
   | { name: "settings" }
   | { name: "detail"; id: string }
-  | { name: "form"; id?: string | undefined; category?: string | undefined };
+  | { name: "form"; id?: string | undefined; category?: string | undefined }
+  | { name: "paste" };
 
 export type Navigate = (view: View) => void;

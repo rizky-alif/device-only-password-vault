@@ -54,6 +54,12 @@ type Ctx = {
   removeBiometric: () => Promise<void>;
   lock: (reason?: LockReason) => void;
   saveAccount: (input: AccountInput, existing?: Account) => Promise<Account>;
+  /**
+   * Save several NEW entries at once ("Tambah dari teks" preview the user
+   * confirmed). Always creates fresh entries through the encrypted store
+   * — never overwrites an existing account — and marks the backup changed.
+   */
+  saveAccounts: (inputs: AccountInput[]) => Promise<Account[]>;
   deleteAccount: (id: string) => Promise<void>;
   toggleFavorite: (account: Account) => Promise<void>;
   addCategory: (name: string) => Promise<void>;
@@ -266,6 +272,18 @@ export function VaultProvider({ children }: { children: ReactNode }) {
         const saved = await vault.saveAccount(dek, input, existing);
         setAccounts((list) => [saved, ...list.filter((a) => a.id !== saved.id)]);
         await markChangedSinceBackup();
+        return saved;
+      },
+      saveAccounts: async (inputs) => {
+        const { dek } = requireDek();
+        const saved: Account[] = [];
+        for (const input of inputs) {
+          saved.push(await vault.saveAccount(dek, input));
+        }
+        if (saved.length) {
+          setAccounts((list) => [...saved, ...list]);
+          await markChangedSinceBackup();
+        }
         return saved;
       },
       deleteAccount: async (id) => {

@@ -1,4 +1,4 @@
-import { ChevronRight, Clock, KeyRound, Plus, SearchX, Star } from "lucide-react";
+import { ChevronRight, ClipboardPaste, Clock, KeyRound, Plus, SearchX, Star } from "lucide-react";
 import { useMemo } from "react";
 
 import { Button } from "@/components/ui/button";
@@ -44,9 +44,15 @@ export function Dashboard({
           <p className="text-sm text-muted-foreground">{greeting()}</p>
           <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">Your vault</h1>
         </div>
-        <Button onClick={() => navigate({ name: "form" })}>
-          <Plus /> Add Account
-        </Button>
+        <div className="flex shrink-0 gap-2">
+          <Button variant="subtle" onClick={() => navigate({ name: "paste" })}>
+            <ClipboardPaste /> <span className="hidden sm:inline">Tambah dari teks</span>
+            <span className="sm:hidden">Dari teks</span>
+          </Button>
+          <Button onClick={() => navigate({ name: "form" })}>
+            <Plus /> Add Account
+          </Button>
+        </div>
       </div>
 
       <BackupReminderBanner />
