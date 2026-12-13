@@ -145,6 +145,23 @@ export async function shareOrDownloadBackup(
 }
 
 /**
+ * Direct download export, bypassing the share sheet entirely. Needed on
+ * desktop: the Windows share sheet has no Google Drive target, and its
+ * OneDrive target resolved as if it had saved while the file never landed
+ * in OneDrive — so the backup was marked done with no file anywhere
+ * (2026-12-13). The explicit "Download backup" button always downloads
+ * the same encrypted payload as brankas-backup-YYYY-MM-DD.json, which the
+ * user then moves to Drive/OneDrive themselves.
+ */
+export async function downloadBackupExport(
+  backup: BackupFile,
+  now = new Date(),
+): Promise<BackupExportResult> {
+  downloadBackup(JSON.stringify(backup, null, 2), backupFilename(now));
+  return "downloaded";
+}
+
+/**
  * Export orchestration: last-backup is marked ONLY after the share/download
  * actually completes. A cancelled share sheet never marks it.
  */

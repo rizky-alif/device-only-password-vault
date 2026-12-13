@@ -1,16 +1,25 @@
-import { AlertTriangle, Download, Loader2 } from "lucide-react";
+import { AlertTriangle, Download, Loader2, Share2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
-import { backupReminder, backupReminderText, performBackupExport } from "@/lib/vault/backup";
+import {
+  backupReminder,
+  backupReminderText,
+  downloadBackupExport,
+  performBackupExport,
+} from "@/lib/vault/backup";
 import { useVault } from "@/lib/vault/store";
 import type { BackupFile } from "@/lib/vault/types";
 
 /**
  * Export flow shared by Dashboard banner + Settings: Web Share with file on
- * Android when supported, JSON download fallback. Last-backup is marked only
- * after the share/download completes; cancelling never marks it.
+ * Android when supported, JSON download fallback, plus an explicit
+ * "Download backup" that skips the share sheet entirely — the Windows
+ * desktop share sheet has no Google Drive target and its OneDrive target
+ * once resolved without the file ever landing in OneDrive, marking the
+ * backup done with no file anywhere (2026-12-13). Last-backup is marked
+ * only after the share/download completes; cancelling never marks it.
  *
  * The encrypted backup is prepared eagerly (in memory only) whenever the
  * vault contents change, so tapping Export reaches navigator.share with the
@@ -76,7 +85,28 @@ export function useBackupExport() {
     }
   };
 
-  return { exporting, onExport };
+  const onDownload = async () => {
+    setExporting(true);
+    try {
+      await performBackupExport({
+        getBackup: async () => preparedRef.current ?? exportBackupRef.current(),
+        markDone: markBackupDone,
+        exporter: downloadBackupExport,
+      });
+      toast.success("Backup terunduh", {
+        description:
+          "File backup masuk folder Download. Pindahkan ke tempat aman terpisah, misalnya Google Drive atau OneDrive.",
+      });
+    } catch (e) {
+      toast.error("Backup gagal", {
+        description: e instanceof Error ? e.message : "Coba lagi ya.",
+      });
+    } finally {
+      setExporting(false);
+    }
+  };
+
+  return { exporting, onExport, onDownload };
 }
 
 /**
@@ -85,7 +115,7 @@ export function useBackupExport() {
  */
 export function BackupReminderBanner() {
   const { backupState } = useVault();
-  const { exporting, onExport } = useBackupExport();
+  const { exporting, onExport, onDownload } = useBackupExport();
   const reminder = backupReminder(backupState);
   if (!reminder) return null;
 
@@ -102,10 +132,20 @@ export function BackupReminderBanner() {
           Jangan hapus <strong>“Cookie dan data situs”</strong> di Chrome — itu ikut menghapus Vault
           lokal di HP ini.
         </p>
-        <Button size="sm" className="mt-3" onClick={onExport} disabled={exporting}>
-          {exporting ? <Loader2 className="animate-spin" /> : <Download />}
-          Export backup sekarang
-        </Button>
+        <p className="mt-1">
+          Di desktop, pakai <strong>Download backup</strong> lalu simpan file-nya ke Google Drive
+          atau OneDrive.
+        </p>
+        <div className="mt-3 flex flex-wrap gap-2">
+          <Button size="sm" onClick={onExport} disabled={exporting}>
+            {exporting ? <Loader2 className="animate-spin" /> : <Share2 />}
+            Export backup sekarang
+          </Button>
+          <Button size="sm" variant="subtle" onClick={onDownload} disabled={exporting}>
+            {exporting ? <Loader2 className="animate-spin" /> : <Download />}
+            Download backup
+          </Button>
+        </div>
       </div>
     </div>
   );

@@ -8,6 +8,7 @@ import {
   backupFilename,
   backupShareFilename,
   backupReminder,
+  downloadBackupExport,
   EMPTY_BACKUP_STATE,
   performBackupExport,
   shareOrDownloadBackup,
@@ -193,6 +194,79 @@ describe("shareOrDownloadBackup", () => {
     await expect(shareOrDownloadBackup(backup, new Date(2026, 11, 12))).resolves.toBe("downloaded");
     expect(anchor.download).toBe("brankas-backup-2026-12-12.json");
     expect(click).toHaveBeenCalled();
+  });
+});
+
+describe("downloadBackupExport (explicit Download backup button)", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  // Desktop Windows share sheet has no Drive target and its OneDrive
+  // target resolved without saving the file (2026-12-13), so the explicit
+  // download must never touch navigator.share even when it exists.
+  it("downloads the .json backup directly and never opens the share sheet", async () => {
+    const share = vi.fn(async () => {});
+    vi.stubGlobal("navigator", { share, canShare: () => true });
+    const click = vi.fn();
+    const anchor = { href: "", download: "", click, remove: vi.fn() };
+    vi.spyOn(document, "createElement").mockReturnValue(anchor as unknown as HTMLElement);
+    vi.spyOn(document.body, "appendChild").mockImplementation((n) => n);
+    let blob: Blob | null = null;
+    vi.stubGlobal("URL", {
+      ...URL,
+      createObjectURL: (b: Blob) => {
+        blob = b;
+        return "blob:fake";
+      },
+      revokeObjectURL: vi.fn(),
+    });
+
+    await expect(downloadBackupExport(backup, new Date(2026, 11, 13))).resolves.toBe(
+      "downloaded",
+    );
+    expect(share).not.toHaveBeenCalled();
+    expect(anchor.download).toBe("brankas-backup-2026-12-13.json");
+    expect(click).toHaveBeenCalled();
+    // Same encrypted payload as the share path, byte for byte.
+    expect(blob).not.toBeNull();
+    expect(blob!.type).toBe("application/json");
+    expect(blob!.size).toBe(new Blob([JSON.stringify(backup, null, 2)]).size);
+  });
+
+  it("marks last-backup after the explicit download", async () => {
+    const markDone = vi.fn(async () => {});
+    const anchor = { href: "", download: "", click: vi.fn(), remove: vi.fn() };
+    vi.spyOn(document, "createElement").mockReturnValue(anchor as unknown as HTMLElement);
+    vi.spyOn(document.body, "appendChild").mockImplementation((n) => n);
+    vi.stubGlobal("URL", {
+      ...URL,
+      createObjectURL: () => "blob:fake",
+      revokeObjectURL: vi.fn(),
+    });
+    const result = await performBackupExport({
+      getBackup: async () => backup,
+      markDone,
+      exporter: downloadBackupExport,
+      now: () => 999,
+    });
+    expect(result).toBe("downloaded");
+    expect(markDone).toHaveBeenCalledWith(999);
+  });
+
+  it("does not mark when preparing the backup fails", async () => {
+    const markDone = vi.fn(async () => {});
+    await expect(
+      performBackupExport({
+        getBackup: async () => {
+          throw new Error("vault locked");
+        },
+        markDone,
+        exporter: downloadBackupExport,
+      }),
+    ).rejects.toThrow("vault locked");
+    expect(markDone).not.toHaveBeenCalled();
   });
 });
 

@@ -6,6 +6,7 @@ import {
   KeyRound,
   Loader2,
   Lock,
+  Share2,
   ShieldCheck,
   Timer,
   Trash2,
@@ -189,7 +190,7 @@ export function SettingsView() {
   const [restoreOpen, setRestoreOpen] = useState(false);
   const [wipeOpen, setWipeOpen] = useState(false);
   const storage = useStorageInfo();
-  const { exporting, onExport } = useBackupExport();
+  const { exporting, onExport, onDownload } = useBackupExport();
   const reminder = backupReminder(backupState);
 
   return (
@@ -242,7 +243,9 @@ export function SettingsView() {
               aman terpisah dari HP/browser ini (misalnya Google Drive atau flashdisk). Master
               Password adalah kunci pemulihannya dan tidak bisa direset kalau lupa. Kalau disimpan
               lewat menu berbagi ke Drive, file-nya bisa berakhiran .txt — itu normal, tetap
-              terenkripsi, dan Import menerimanya.
+              terenkripsi, dan Import menerimanya. Di desktop, pakai tombol Download backup lalu
+              simpan file .json-nya ke Google Drive atau OneDrive — menu berbagi Windows tidak
+              punya pilihan Drive.
             </p>
             {reminder && <p className="font-semibold">{backupReminderText(reminder)}</p>}
           </div>
@@ -259,9 +262,14 @@ export function SettingsView() {
             </>
           }
         >
-          <Button variant="subtle" onClick={onExport} disabled={exporting}>
-            {exporting ? <Loader2 className="animate-spin" /> : <Download />} Export backup
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            <Button variant="subtle" onClick={onExport} disabled={exporting}>
+              {exporting ? <Loader2 className="animate-spin" /> : <Share2 />} Export backup
+            </Button>
+            <Button variant="subtle" onClick={onDownload} disabled={exporting}>
+              {exporting ? <Loader2 className="animate-spin" /> : <Download />} Download backup
+            </Button>
+          </div>
         </Row>
         <Row icon={Upload} title="Import backup" text="Mengganti semua akun di perangkat ini setelah terverifikasi.">
           <Button variant="subtle" onClick={() => setRestoreOpen(true)}>
