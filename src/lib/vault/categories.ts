@@ -5,14 +5,20 @@ import {
   Folder,
   Gamepad2,
   GraduationCap,
+  KeyRound,
+  Landmark,
   Mail,
   ShoppingBag,
   Tag,
   Users,
+  Wallet,
   type LucideIcon,
 } from "lucide-react";
 
 export const DEFAULT_CATEGORIES = [
+  "PIN",
+  "Banking",
+  "E-Wallet",
   "Email",
   "Social Media",
   "Work",
@@ -25,6 +31,9 @@ export const DEFAULT_CATEGORIES = [
 ] as const;
 
 const ICONS: Record<string, LucideIcon> = {
+  pin: KeyRound,
+  banking: Landmark,
+  "e-wallet": Wallet,
   email: Mail,
   "social media": Users,
   work: Briefcase,
@@ -50,4 +59,63 @@ export function allCategories(custom: string[]): string[] {
     out.push(c.trim());
   }
   return out;
+}
+
+// Automatic category suggestion ("kategori otomatis"), purely local and
+// rule-based: it only ever looks at the account name and URL the user is
+// typing — never the password or notes — and nothing leaves the device.
+// Rule order is the priority: an explicit PIN beats the service it belongs
+// to ("Pin Bank Jago" and "PIN DANA" are PINs first), e-wallet brands beat
+// their shopping parents ("ShopeePay" is not "Shopee"), and bank brands
+// come before the generic categories. Every pattern is word-boundary
+// anchored so short brands ("bri", "blu", "ovo") cannot match inside
+// unrelated words.
+const CATEGORY_RULES: ReadonlyArray<readonly [string, RegExp]> = [
+  ["PIN", /\bpin\b/],
+  [
+    "E-Wallet",
+    /\b(?:dana|ovo|gopay|go pay|shopeepay|shopee pay|linkaja|link aja|isaku|sakuku|e-?wallet|dompet digital)\b/,
+  ],
+  [
+    "Banking",
+    /\b(?:bank|m-?banking|mobile banking|atm|jago|bca|mybca|bri|brimo|mandiri|livin|bni|btn|seabank|blu|jenius|cimb|danamon|permata|bsi|ocbc|panin|muamalat|bukopin|bank mega|mega bank)\b/,
+  ],
+  ["Email", /\b(?:gmail|outlook|hotmail|proton ?mail|yahoo ?mail|icloud ?mail|e-?mail)\b/],
+  [
+    "Development",
+    /\b(?:github|gitlab|vercel|lovable|supabase|netlify|stackoverflow|stack overflow|npm|docker|cloudflare)\b/,
+  ],
+  [
+    "Education",
+    /\b(?:unpam|mentari|kampus|sekolah|kuliah|universitas|mahasiswa|siswa|e-?learning|google classroom|coursera|udemy|perpustakaan)\b/,
+  ],
+  [
+    "Shopping",
+    /\b(?:tokopedia|shopee|lazada|blibli|bukalapak|amazon|ebay|tiktok shop|olx|zalora)\b/,
+  ],
+  [
+    "Social Media",
+    /\b(?:instagram|tiktok|whatsapp|telegram|facebook|twitter|threads|discord|snapchat|pinterest|reddit)\b|\bx\.com\b/,
+  ],
+  [
+    "Gaming",
+    /\b(?:steam|mobile legends|roblox|valorant|genshin|free fire|pubg|epic games|playstation|xbox|nintendo|game|gaming)\b/,
+  ],
+  [
+    "Entertainment",
+    /\b(?:netflix|spotify|youtube|disney|hbo|vidio|viu|apple music|prime video)\b/,
+  ],
+  ["Work", /\b(?:kerja|kantor|linkedin|slack|microsoft teams|google workspace)\b/],
+];
+
+/**
+ * Suggest a default category from an account name and/or URL.
+ * Returns "Others" when nothing is recognised.
+ */
+export function suggestCategory(name: string, url = ""): string {
+  const haystack = `${name} ${url}`.toLocaleLowerCase();
+  for (const [category, pattern] of CATEGORY_RULES) {
+    if (pattern.test(haystack)) return category;
+  }
+  return "Others";
 }

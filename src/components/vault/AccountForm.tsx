@@ -1,4 +1,4 @@
-import { AlertTriangle, ArrowLeft, Check, Loader2, Wand2 } from "lucide-react";
+import { AlertTriangle, ArrowLeft, Check, Loader2, Sparkles, Wand2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 
@@ -8,7 +8,7 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
-import { categoryIcon } from "@/lib/vault/categories";
+import { categoryIcon, suggestCategory } from "@/lib/vault/categories";
 import { DEFAULT_GENERATOR, generatePassword } from "@/lib/vault/generator";
 import { AccountAutosave, isAutosavable, type AutosaveStatus } from "@/lib/vault/autosave";
 import { useVault } from "@/lib/vault/store";
@@ -43,6 +43,30 @@ export function AccountForm({
   const [busy, setBusy] = useState(false);
   const [autosaveStatus, setAutosaveStatus] = useState<AutosaveStatus>(existing ? "saved" : "idle");
   const set = <K extends keyof AccountInput>(k: K, v: AccountInput[K]) => setForm((f) => ({ ...f, [k]: v }));
+
+  // Kategori otomatis: for a NEW entry the category follows the account
+  // name/URL being typed (local rules only, see suggestCategory). It never
+  // touches an existing entry being edited, and opening the form from a
+  // category view (defaultCategory) counts as the user's own choice. The
+  // moment the user picks a category by hand, auto-suggestion locks off
+  // for this entry so it never fights their choice.
+  const [categoryAuto, setCategoryAuto] = useState(!existing && !defaultCategory);
+  const setName = (name: string) =>
+    setForm((f) => ({
+      ...f,
+      name,
+      category: categoryAuto ? suggestCategory(name, f.url) : f.category,
+    }));
+  const setUrl = (url: string) =>
+    setForm((f) => ({
+      ...f,
+      url,
+      category: categoryAuto ? suggestCategory(f.name, url) : f.category,
+    }));
+  const setCategoryManual = (category: string) => {
+    setCategoryAuto(false);
+    set("category", category);
+  };
 
   // Auto-save pintar: valid drafts (name + password) save themselves ~1s
   // after typing stops, through the same encrypted store as manual saving.
@@ -170,7 +194,7 @@ export function AccountForm({
         <Panel className="space-y-4">
           <div className="space-y-1.5">
             <Label htmlFor="f-name">Account Name *</Label>
-            <Input id="f-name" autoComplete="off" value={form.name} maxLength={120} onChange={(e) => set("name", e.target.value)} placeholder="e.g. Instagram" aria-invalid={Boolean(nameErr)} />
+            <Input id="f-name" autoComplete="off" value={form.name} maxLength={120} onChange={(e) => setName(e.target.value)} placeholder="e.g. Instagram" aria-invalid={Boolean(nameErr)} />
             {nameErr && <p className="text-xs text-destructive">{nameErr}</p>}
           </div>
           <div className="space-y-1.5">
@@ -198,11 +222,18 @@ export function AccountForm({
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="f-url">Website URL</Label>
-            <Input id="f-url" type="text" inputMode="url" autoComplete="off" {...noAutofillProps("mpv-account-site")} placeholder="instagram.com" value={form.url} onChange={(e) => set("url", e.target.value)} />
+            <Input id="f-url" type="text" inputMode="url" autoComplete="off" {...noAutofillProps("mpv-account-site")} placeholder="instagram.com" value={form.url} onChange={(e) => setUrl(e.target.value)} />
           </div>
           <div className="space-y-1.5">
-            <Label htmlFor="f-cat">Category</Label>
-            <Select value={form.category} onValueChange={(v) => set("category", v)}>
+            <div className="flex items-center gap-2">
+              <Label htmlFor="f-cat">Category</Label>
+              {categoryAuto && (form.name.trim() || form.url.trim()) && (
+                <span className="inline-flex items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
+                  <Sparkles className="h-3 w-3" /> Otomatis
+                </span>
+              )}
+            </div>
+            <Select value={form.category} onValueChange={setCategoryManual}>
               <SelectTrigger id="f-cat">
                 <SelectValue />
               </SelectTrigger>
