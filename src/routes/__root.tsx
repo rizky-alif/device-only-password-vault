@@ -120,6 +120,8 @@ function RootShell({ children }: { children: ReactNode }) {
     <html lang="en" className="dark">
       <head>
         <HeadContent />
+        {/* Keep the published badge hidden even when an installed PWA still has the old external CSS cached. */}
+        <style>{`#lovable-badge { display: none !important; }`}</style>
       </head>
       <body>
         {children}
