@@ -1,10 +1,15 @@
-import { Plus, Trash2 } from "lucide-react";
+import { ArrowRight, Plus, Sparkles, Trash2 } from "lucide-react";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { categoryIcon, DEFAULT_CATEGORIES } from "@/lib/vault/categories";
+import {
+  categoryIcon,
+  DEFAULT_CATEGORIES,
+  planCategoryTidy,
+  type CategoryTidySuggestion,
+} from "@/lib/vault/categories";
 import { useVault } from "@/lib/vault/store";
 
 import { ConfirmDialog } from "./ConfirmDialog";
@@ -15,9 +20,11 @@ const isDefault = (c: string) =>
   (DEFAULT_CATEGORIES as readonly string[]).some((d) => d.toLocaleLowerCase() === c.toLocaleLowerCase());
 
 export function CategoriesView({ navigate }: { navigate: Navigate }) {
-  const { accounts, categories, addCategory, removeCategory } = useVault();
+  const { accounts, categories, addCategory, removeCategory, applyCategoryTidy } = useVault();
   const [name, setName] = useState("");
   const [toDelete, setToDelete] = useState<string | null>(null);
+  // "Rapikan kategori" preview: computed on tap, applied only on confirm.
+  const [tidyPlan, setTidyPlan] = useState<CategoryTidySuggestion[] | null>(null);
   const counts = useMemo(() => {
     const m = new Map<string, number>();
     for (const a of accounts) m.set(a.category.toLocaleLowerCase(), (m.get(a.category.toLocaleLowerCase()) ?? 0) + 1);
@@ -65,6 +72,30 @@ export function CategoriesView({ navigate }: { navigate: Navigate }) {
       </div>
 
       <Panel>
+        <PanelTitle>Rapikan kategori</PanelTitle>
+        <p className="mb-3 text-sm text-muted-foreground">
+          Cek akun lama dan usulkan kategori yang lebih pas, misalnya akun bank yang masih di
+          kategori lain. Kamu lihat dulu daftar perubahannya dan menyetujui sebelum ada yang
+          dipindah — tidak ada yang berubah diam-diam.
+        </p>
+        <Button
+          variant="soft"
+          onClick={() => {
+            const plan = planCategoryTidy(accounts);
+            if (plan.length === 0) {
+              toast.success("Kategori sudah rapi", {
+                description: "Tidak ada akun yang perlu dipindah.",
+              });
+              return;
+            }
+            setTidyPlan(plan);
+          }}
+        >
+          <Sparkles /> Rapikan kategori
+        </Button>
+      </Panel>
+
+      <Panel>
         <PanelTitle>New category</PanelTitle>
         <form
           autoComplete="off"
@@ -104,6 +135,52 @@ export function CategoriesView({ navigate }: { navigate: Navigate }) {
           await removeCategory(toDelete);
           toast.success("Category deleted");
           setToDelete(null);
+        }}
+      />
+
+      <ConfirmDialog
+        open={tidyPlan !== null}
+        onOpenChange={(o) => !o && setTidyPlan(null)}
+        title="Rapikan kategori?"
+        description={
+          <div className="space-y-2">
+            <p>
+              {tidyPlan?.length ?? 0} akun akan dipindah ke kategori yang lebih pas. Batal berarti
+              tidak ada yang berubah.
+            </p>
+            <ul className="max-h-64 space-y-1.5 overflow-y-auto pr-1">
+              {(tidyPlan ?? []).map((step) => (
+                <li
+                  key={step.accountId}
+                  className="flex items-center gap-2 rounded-lg bg-muted px-2.5 py-1.5 text-left"
+                >
+                  <span className="min-w-0 flex-1 truncate font-medium text-foreground">
+                    {step.name}
+                  </span>
+                  <span className="shrink-0">{step.from}</span>
+                  <ArrowRight className="h-3.5 w-3.5 shrink-0" />
+                  <span className="shrink-0 font-semibold text-foreground">{step.to}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        }
+        confirmLabel={`Terapkan (${tidyPlan?.length ?? 0})`}
+        destructive={false}
+        onConfirm={async () => {
+          if (!tidyPlan) return;
+          try {
+            const moved = await applyCategoryTidy(tidyPlan);
+            toast.success(
+              moved > 0 ? `${moved} akun dipindah kategorinya` : "Tidak ada akun yang dipindah",
+              moved > 0
+                ? { description: "Jangan lupa export backup baru ke Drive." }
+                : undefined,
+            );
+          } catch (err) {
+            toast.error(err instanceof Error ? err.message : "Gagal merapikan kategori");
+          }
+          setTidyPlan(null);
         }}
       />
     </div>

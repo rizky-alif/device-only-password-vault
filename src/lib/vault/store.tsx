@@ -9,7 +9,7 @@ import {
   type ReactNode,
 } from "react";
 
-import { allCategories } from "./categories";
+import { allCategories, type CategoryTidySuggestion } from "./categories";
 import { EMPTY_BACKUP_STATE } from "./backup";
 import { readBackupState, requestPersistentStorage, writeBackupState } from "./db";
 import * as quickUnlock from "./quick";
@@ -57,6 +57,13 @@ type Ctx = {
   deleteAccount: (id: string) => Promise<void>;
   toggleFavorite: (account: Account) => Promise<void>;
   addCategory: (name: string) => Promise<void>;
+  /**
+   * Apply a confirmed "Rapikan kategori" preview: moves each listed entry
+   * to its suggested category through the encrypted store and marks the
+   * backup as changed. Returns how many entries actually moved. Custom
+   * categories left empty are kept; the user deletes them manually.
+   */
+  applyCategoryTidy: (plan: CategoryTidySuggestion[]) => Promise<number>;
   removeCategory: (name: string) => Promise<void>;
   setAutoLock: (minutes: number) => Promise<void>;
   changePassword: (current: string, next: string) => Promise<void>;
@@ -282,6 +289,25 @@ export function VaultProvider({ children }: { children: ReactNode }) {
         );
         if (exists) throw new Error("That category already exists");
         await persistPrefs({ customCategories: [...prefs.customCategories, clean] });
+      },
+      applyCategoryTidy: async (plan) => {
+        const { dek } = requireDek();
+        const moved: Account[] = [];
+        for (const step of plan) {
+          // Re-check against current state: the preview may be stale, and
+          // an entry is only moved if it is still where the preview saw it.
+          const account = accounts.find((a) => a.id === step.accountId);
+          if (!account) continue;
+          if (account.category.toLocaleLowerCase() !== step.from.toLocaleLowerCase()) continue;
+          if (step.to.toLocaleLowerCase() === account.category.toLocaleLowerCase()) continue;
+          const { id: _id, createdAt: _c, updatedAt: _u, ...rest } = account;
+          moved.push(await vault.saveAccount(dek, { ...rest, category: step.to }, account));
+        }
+        if (moved.length) {
+          setAccounts((list) => list.map((a) => moved.find((m) => m.id === a.id) ?? a));
+          await markChangedSinceBackup();
+        }
+        return moved.length;
       },
       removeCategory: async (name) => {
         const { dek } = requireDek();

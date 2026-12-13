@@ -119,3 +119,32 @@ export function suggestCategory(name: string, url = ""): string {
   }
   return "Others";
 }
+
+/** One proposed move in a "Rapikan kategori" (tidy categories) preview. */
+export type CategoryTidySuggestion = {
+  accountId: string;
+  name: string;
+  from: string;
+  to: string;
+};
+
+/**
+ * Plan a tidy-up of existing entries' categories using the same local
+ * suggestion rules as new entries. Only clear improvements are proposed:
+ * the suggestion must differ from the current category and must not be
+ * "Others" — an unrecognised account is never moved into Others, and an
+ * entry that is already in its suggested category is left alone. This
+ * only computes the preview; nothing changes until the user confirms.
+ */
+export function planCategoryTidy(
+  accounts: ReadonlyArray<{ id: string; name: string; url: string; category: string }>,
+): CategoryTidySuggestion[] {
+  const plan: CategoryTidySuggestion[] = [];
+  for (const account of accounts) {
+    const to = suggestCategory(account.name, account.url);
+    if (to === "Others") continue;
+    if (to.toLocaleLowerCase() === account.category.trim().toLocaleLowerCase()) continue;
+    plan.push({ accountId: account.id, name: account.name, from: account.category, to });
+  }
+  return plan;
+}
