@@ -39,10 +39,30 @@ Akun DANA
 Email: emailkamu@gmail.com
 PIN: 123456`;
 
-export function PasteImportView({ back, onDone }: { back: () => void; onDone: () => void }) {
+export function PasteImportView({
+  back,
+  onDone,
+  initialText,
+  source = "text",
+}: {
+  back: () => void;
+  onDone: () => void;
+  /** OCR result from "Tambah dari foto": jump straight to the preview. */
+  initialText?: string;
+  source?: "text" | "photo";
+}) {
   const { accounts, categories, saveAccounts } = useVault();
-  const [text, setText] = useState("");
-  const [drafts, setDrafts] = useState<Draft[] | null>(null);
+  const [text, setText] = useState(initialText ?? "");
+  const [drafts, setDrafts] = useState<Draft[] | null>(() =>
+    initialText
+      ? parsePastedAccounts(initialText).map((d, i) => ({
+          ...d,
+          key: i,
+          include: !findDuplicate(d, accounts),
+          categoryAuto: true,
+        }))
+      : null,
+  );
   const [busy, setBusy] = useState(false);
 
   const duplicates = useMemo(
@@ -102,7 +122,10 @@ export function PasteImportView({ back, onDone }: { back: () => void; onDone: ()
       setText("");
       setDrafts(null);
       toast.success(`${saved.length} akun tersimpan`, {
-        description: "Jangan lupa export backup baru ke Drive, lalu hapus catatan notepad-nya setelah yakin.",
+        description:
+          source === "photo"
+            ? "Jangan lupa export backup baru ke Drive, lalu hapus foto/screenshot-nya dari galeri setelah yakin."
+            : "Jangan lupa export backup baru ke Drive, lalu hapus catatan notepad-nya setelah yakin.",
         duration: 8000,
       });
       onDone();
@@ -119,8 +142,12 @@ export function PasteImportView({ back, onDone }: { back: () => void; onDone: ()
         <ArrowLeft /> Kembali
       </Button>
       <PageHeading
-        title="Tambah dari teks"
-        subtitle="Tempel isi notepad, periksa pratinjau, baru simpan"
+        title={source === "photo" ? "Tambah dari foto" : "Tambah dari teks"}
+        subtitle={
+          source === "photo"
+            ? "Periksa hasil bacaan foto, baru simpan"
+            : "Tempel isi notepad, periksa pratinjau, baru simpan"
+        }
       />
 
       {drafts === null ? (
@@ -168,6 +195,8 @@ export function PasteImportView({ back, onDone }: { back: () => void; onDone: ()
           <p className="text-sm text-muted-foreground" aria-live="polite">
             {drafts.length} akun terbaca. Periksa dan betulkan dulu — belum ada yang tersimpan.
             Akun yang mirip dengan yang sudah ada ditandai dan awalnya dilewati.
+            {source === "photo" &&
+              " Periksa password-nya pelan-pelan: huruf mirip bisa ketukar saat dibaca dari foto, misalnya 0 dengan O atau 1 dengan l."}
           </p>
           {drafts.map((d, i) => {
             const duplicate = duplicates[i];
@@ -355,10 +384,10 @@ export function PasteImportView({ back, onDone }: { back: () => void; onDone: ()
             type="button"
             variant="ghost"
             className="w-full text-muted-foreground"
-            onClick={() => setDrafts(null)}
+            onClick={() => (source === "photo" ? cancel() : setDrafts(null))}
             disabled={busy}
           >
-            Kembali edit teks
+            {source === "photo" ? "Kembali ke foto" : "Kembali edit teks"}
           </Button>
         </div>
       )}

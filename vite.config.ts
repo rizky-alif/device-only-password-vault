@@ -7,6 +7,9 @@
 // the build fails. Never add compression (compressPublicAssets, vite-plugin-compression):
 // hosting already compresses at the edge.
 // You can pass additional config via defineConfig({ vite: { ... }, etc... }) if needed.
+import { copyFileSync, existsSync, mkdirSync } from "node:fs";
+import { dirname, join } from "node:path";
+
 import { defineConfig } from "@lovable.dev/vite-tanstack-config";
 import { VitePWA } from "vite-plugin-pwa";
 
@@ -24,6 +27,43 @@ const IS_LOVABLE_SANDBOX =
   process.env["LOVABLE_SANDBOX"] === "1" || Boolean(process.env["DEV_SERVER__PROJECT_PATH"]);
 const CLIENT_OUT_DIR = IS_LOVABLE_SANDBOX ? "dist/client" : ".output/public";
 
+// "Tambah dari foto" OCR assets, self-hosted from our own origin and
+// lazy-loaded only when the feature is used: the Tesseract.js worker,
+// its LSTM wasm cores (the worker picks the SIMD variant the device
+// supports), and Indonesian + English language data. They are copied
+// from node_modules at build time (binary files never enter the repo),
+// excluded from the PWA precache below, and runtime-cached by the
+// service worker after first use so OCR then works offline. The photo
+// itself is only ever read on the device; nothing is uploaded.
+const OCR_ASSETS: [string, string][] = [
+  ["node_modules/tesseract.js/dist/worker.min.js", "ocr/worker.min.js"],
+  ["node_modules/tesseract.js-core/tesseract-core-lstm.wasm.js", "ocr/core/tesseract-core-lstm.wasm.js"],
+  ["node_modules/tesseract.js-core/tesseract-core-simd-lstm.wasm.js", "ocr/core/tesseract-core-simd-lstm.wasm.js"],
+  [
+    "node_modules/tesseract.js-core/tesseract-core-relaxedsimd-lstm.wasm.js",
+    "ocr/core/tesseract-core-relaxedsimd-lstm.wasm.js",
+  ],
+  ["node_modules/@tesseract.js-data/ind/4.0.0_best_int/ind.traineddata.gz", "ocr/lang/ind.traineddata.gz"],
+  ["node_modules/@tesseract.js-data/eng/4.0.0_best_int/eng.traineddata.gz", "ocr/lang/eng.traineddata.gz"],
+];
+
+function copyOcrAssets() {
+  return {
+    name: "copy-ocr-assets",
+    apply: "build" as const,
+    closeBundle() {
+      for (const [src, dest] of OCR_ASSETS) {
+        if (!existsSync(src)) {
+          throw new Error(`OCR asset missing: ${src} (run bun install)`);
+        }
+        const target = join(CLIENT_OUT_DIR, dest);
+        mkdirSync(dirname(target), { recursive: true });
+        copyFileSync(src, target);
+      }
+    },
+  };
+}
+
 export default defineConfig({
   tanstackStart: {
     // Redirect TanStack Start's bundled server entry to src/server.ts (our SSR error wrapper).
@@ -31,6 +71,7 @@ export default defineConfig({
     server: { entry: "server" },
   },
   plugins: [
+    copyOcrAssets(),
     // Offline support: precache built app files and the start page only (never vault data).
     // Registration happens solely in src/lib/pwa.ts, which refuses dev and Lovable preview hosts.
     VitePWA({
@@ -44,7 +85,7 @@ export default defineConfig({
       workbox: {
         globDirectory: CLIENT_OUT_DIR,
         globPatterns: ["**/*.{js,css,woff,woff2,png,svg,ico,webmanifest,wasm}"],
-        globIgnores: ["**/_headers", "sw.js", "workbox-*.js"],
+        globIgnores: ["**/_headers", "sw.js", "workbox-*.js", "ocr/**"],
         // The app is a single server-rendered page, so the start page itself is precached
         // and serves as the offline shell for every navigation.
         additionalManifestEntries: [{ url: "/", revision: BUILD_ID }],
@@ -55,6 +96,19 @@ export default defineConfig({
         skipWaiting: true,
         maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
         runtimeCaching: [
+          {
+            // OCR engine assets: downloaded once on first use of
+            // "Tambah dari foto", then served from cache offline.
+            // Never precached, so other users never pay the download.
+            urlPattern: ({ url }) =>
+              url.origin === self.location.origin && url.pathname.startsWith("/ocr/"),
+            handler: "CacheFirst",
+            options: {
+              cacheName: "ocr-assets",
+              expiration: { maxEntries: 20, maxAgeSeconds: 365 * 24 * 60 * 60 },
+              cacheableResponse: { statuses: [0, 200] },
+            },
+          },
           {
             // Hashed build assets are immutable; cache any the precache missed
             // (e.g. a chunk added by a future deploy) after the first online visit.
