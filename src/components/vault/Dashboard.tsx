@@ -1,7 +1,8 @@
-import { ChevronRight, Camera, ClipboardPaste, Clock, KeyRound, Plus, SearchX, Star } from "lucide-react";
+import { ChevronRight, Camera, ClipboardPaste, Clock, KeyRound, Plus, SearchX, ShieldCheck, Star } from "lucide-react";
 import { useMemo } from "react";
 
 import { Button } from "@/components/ui/button";
+import { auditVault } from "@/lib/vault/audit";
 import { categoryIcon } from "@/lib/vault/categories";
 import { searchAccounts } from "@/lib/vault/search";
 import { useVault } from "@/lib/vault/store";
@@ -31,6 +32,7 @@ export function Dashboard({
   const results = useMemo(() => (query.trim() ? searchAccounts(accounts, query) : null), [accounts, query]);
   const recent = useMemo(() => [...accounts].sort((a, b) => b.createdAt - a.createdAt).slice(0, 5), [accounts]);
   const favorites = useMemo(() => accounts.filter((a) => a.favorite).slice(0, 8), [accounts]);
+  const audit = useMemo(() => auditVault(accounts), [accounts]);
   const counts = useMemo(() => {
     const m = new Map<string, number>();
     for (const a of accounts) m.set(a.category.toLocaleLowerCase(), (m.get(a.category.toLocaleLowerCase()) ?? 0) + 1);
@@ -73,6 +75,28 @@ export function Dashboard({
           <p className="text-sm text-muted-foreground">Favorites</p>
         </div>
       </div>
+
+
+      <button
+        type="button"
+        onClick={() => navigate({ name: "audit" })}
+        className="flex w-full items-center gap-3 rounded-2xl border border-border bg-card p-4 text-left shadow-card transition-colors hover:bg-surface/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
+      >
+        <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-primary-tint text-primary-soft">
+          <ShieldCheck className="h-5 w-5" />
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block font-semibold">Audit keamanan</span>
+          <span className="block truncate text-sm text-muted-foreground">
+            {audit.score === null
+              ? "Cek password lemah, berulang, dan yang sudah lama"
+              : audit.findingCount === 0
+                ? `Skor ${audit.score}/100 · ${audit.label} — tidak ada temuan`
+                : `Skor ${audit.score}/100 · ${audit.label} — ${audit.findingCount} temuan perlu dicek`}
+          </span>
+        </span>
+        <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" />
+      </button>
 
       <SearchBar value={query} onChange={setQuery} />
 

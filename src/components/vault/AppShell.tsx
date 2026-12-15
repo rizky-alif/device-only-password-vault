@@ -15,6 +15,7 @@ import { useVault } from "@/lib/vault/store";
 import { cn } from "@/lib/utils";
 
 import { AccountDetail } from "./AccountDetail";
+import { AuditView } from "./AuditView";
 import { AccountForm } from "./AccountForm";
 import { AccountsView } from "./AccountsView";
 import { CategoriesView } from "./CategoriesView";
@@ -37,6 +38,7 @@ const TABS: { name: TabName; label: string; short: string; icon: LucideIcon }[] 
 ];
 
 function tabOf(view: View): TabName {
+  if (view.name === "audit") return "dashboard";
   if (view.name === "detail" || view.name === "form" || view.name === "paste" || view.name === "photo") return "accounts";
   return view.name;
 }
@@ -50,7 +52,7 @@ export function AppShell() {
   const navigate = useCallback((next: View) => {
     setStack((s) => {
       // Tabs reset the stack; detail/form views push on top.
-      if (next.name === "detail" || next.name === "form" || next.name === "paste" || next.name === "photo") return [...s, next];
+      if (next.name === "detail" || next.name === "form" || next.name === "paste" || next.name === "photo" || next.name === "audit") return [...s, next];
       return [next];
     });
   }, []);
@@ -120,7 +122,8 @@ export function AppShell() {
         {view.name === "favorites" && <FavoritesView navigate={navigate} />}
         {view.name === "categories" && <CategoriesView navigate={navigate} />}
         {view.name === "generator" && <GeneratorView />}
-        {view.name === "settings" && <SettingsView />}
+        {view.name === "settings" && <SettingsView navigate={navigate} />}
+        {view.name === "audit" && <AuditView navigate={navigate} back={back} />}
         {view.name === "detail" && <AccountDetail id={view.id} back={back} navigate={navigate} />}
         {view.name === "paste" && (
           <PasteImportView back={back} onDone={() => navigate({ name: "accounts" })} />

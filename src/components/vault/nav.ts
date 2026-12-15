@@ -10,6 +10,7 @@ export type View =
   | { name: "detail"; id: string }
   | { name: "form"; id?: string | undefined; category?: string | undefined }
   | { name: "paste" }
-  | { name: "photo" };
+  | { name: "photo" }
+  | { name: "audit" };
 
 export type Navigate = (view: View) => void;

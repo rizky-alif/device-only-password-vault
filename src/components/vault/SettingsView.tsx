@@ -35,6 +35,7 @@ import { useBackupExport } from "./BackupReminder";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { QuickUnlockSettings } from "./QuickUnlockSettings";
 import { RestoreBackupDialog } from "./RestoreBackupDialog";
+import type { Navigate } from "./nav";
 import { PageHeading, Panel, PanelTitle, PasswordInput, StrengthMeter } from "./shared";
 
 export const APP_VERSION = "1.0.0";
@@ -184,7 +185,7 @@ function useStorageInfo() {
 
 const mb = (n?: number) => (n === undefined ? "?" : `${(n / 1024 / 1024).toFixed(1)} MB`);
 
-export function SettingsView() {
+export function SettingsView({ navigate }: { navigate?: Navigate }) {
   const { meta, accounts, setAutoLock, backupState, lock, wipe } = useVault();
   const [cpOpen, setCpOpen] = useState(false);
   const [restoreOpen, setRestoreOpen] = useState(false);
@@ -201,6 +202,13 @@ export function SettingsView() {
         <PanelTitle>Security</PanelTitle>
         <Row icon={KeyRound} title="Master Password" text="Change the password used to unlock your vault.">
           <Button variant="subtle" onClick={() => setCpOpen(true)}>Change</Button>
+        </Row>
+        <Row
+          icon={ShieldCheck}
+          title="Audit keamanan"
+          text="Cek password lemah, yang dipakai berulang, dan yang sudah lama tidak diganti. Dicek lokal di perangkat ini."
+        >
+          <Button variant="subtle" onClick={() => navigate?.({ name: "audit" })}>Lihat audit</Button>
         </Row>
         <Row icon={Timer} title="Auto-lock" text="Lock the vault after this much inactivity.">
           <Select
