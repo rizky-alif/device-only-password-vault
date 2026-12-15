@@ -92,8 +92,19 @@ export default defineConfig({
         navigateFallback: "/",
         navigateFallbackDenylist: [/^\/api\//, /^\/~oauth(?:\/|$)/],
         cleanupOutdatedCaches: true,
+        // A published update must take over immediately, without waiting
+        // for every tab / the installed app to close: skipWaiting +
+        // clientsClaim have been on since the offline rebuild, and
+        // src/lib/pwa.ts reloads a controlled page exactly once when the
+        // new worker takes over. The imported listener additionally lets
+        // the page promote a worker that somehow still ends up waiting
+        // (SKIP_WAITING message) — on 2026-12-15 a published layout fix
+        // kept showing the old version on the user's phone until the
+        // ?sw=off escape hatch was used, so the update path now has no
+        // step that depends on the user closing anything.
         clientsClaim: true,
         skipWaiting: true,
+        importScripts: ["/sw-skip-waiting.js"],
         maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
         runtimeCaching: [
           {

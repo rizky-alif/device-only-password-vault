@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
   isRefusedHost,
+  promoteWaitingWorker,
   setupServiceWorker,
   shouldReloadOnControllerChange,
   UPDATE_CHECK_INTERVAL_MS,
@@ -73,7 +74,7 @@ describe("setupServiceWorker", () => {
 
   function stubServiceWorker() {
     const update = vi.fn(async () => {});
-    const registration = { active: {}, update };
+    const registration = { active: {}, waiting: null, installing: null, update, addEventListener: vi.fn() };
     const register = vi.fn(async () => registration);
     const getRegistrations = vi.fn(async () => []);
     Object.defineProperty(navigator, "serviceWorker", {
@@ -104,5 +105,35 @@ describe("setupServiceWorker", () => {
     await setupServiceWorker();
     expect(register).not.toHaveBeenCalled();
     expect(getRegistrations).toHaveBeenCalled();
+  });
+});
+
+// A worker stuck in "waiting" behind the controlling worker must be
+// promoted immediately (2026-12-15: a published fix kept showing the
+// old version on the phone until ?sw=off was used). First install has
+// no controller and must not be promoted/reloaded.
+describe("promoteWaitingWorker", () => {
+  it("posts SKIP_WAITING to a waiting worker when a controller exists", () => {
+    const postMessage = vi.fn();
+    const sent = promoteWaitingWorker(
+      { waiting: { postMessage } as unknown as ServiceWorker },
+      true,
+    );
+    expect(sent).toBe(true);
+    expect(postMessage).toHaveBeenCalledWith({ type: "SKIP_WAITING" });
+  });
+
+  it("does nothing on first install (no controller)", () => {
+    const postMessage = vi.fn();
+    const sent = promoteWaitingWorker(
+      { waiting: { postMessage } as unknown as ServiceWorker },
+      false,
+    );
+    expect(sent).toBe(false);
+    expect(postMessage).not.toHaveBeenCalled();
+  });
+
+  it("does nothing when no worker is waiting", () => {
+    expect(promoteWaitingWorker({ waiting: null }, true)).toBe(false);
   });
 });

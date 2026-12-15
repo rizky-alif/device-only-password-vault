@@ -23,6 +23,29 @@ export function shouldReloadOnControllerChange(
 ): boolean {
   return hadController && !alreadyReloaded;
 }
+
+/**
+ * Promote a worker that finished installing but is stuck in "waiting"
+ * behind the worker controlling this page. The generated worker calls
+ * skipWaiting() itself, so this should never be needed — but on
+ * 2026-12-15 a published fix kept showing the old version on the
+ * user's phone (new version visible via ?sw=off, old version back from
+ * the installed icon), so the page now actively releases a waiting
+ * worker instead of depending on every client being closed. Only
+ * promote when an older worker controls the page: on first install
+ * there is nothing to replace and no reload should happen. The
+ * SKIP_WAITING listener lives in public/sw-skip-waiting.js, imported
+ * into the generated worker (see vite.config.ts). Returns whether a
+ * promotion message was sent.
+ */
+export function promoteWaitingWorker(
+  registration: Pick<ServiceWorkerRegistration, "waiting">,
+  hasController: boolean,
+): boolean {
+  if (!hasController || !registration.waiting) return false;
+  registration.waiting.postMessage({ type: "SKIP_WAITING" });
+  return true;
+}
 const PROJECT_ID = "58727ef8-622f-4d78-b490-0eb4335f8823";
 const PREVIEW_LABEL = /^(?:id-preview|preview)(?:-[a-z0-9]+)?--.+$/;
 const PREVIEW_SUFFIXES = [".lovable.app", ".gpt-eng.com", ".gptengineer.run"];
@@ -112,6 +135,22 @@ export async function setupServiceWorker() {
       updateViaCache: "none",
     });
 
+    // Release a worker that is already waiting behind the current one
+    // (published update installed on an earlier visit but never took
+    // over), and do the same for any update found from now on as soon
+    // as it finishes installing. The controllerchange handler above
+    // then reloads this page exactly once onto the new version.
+    promoteWaitingWorker(registration, hadController);
+    registration.addEventListener("updatefound", () => {
+      const installing = registration.installing;
+      if (!installing) return;
+      installing.addEventListener("statechange", () => {
+        if (installing.state === "installed") {
+          promoteWaitingWorker(registration, Boolean(navigator.serviceWorker.controller));
+        }
+      });
+    });
+
     if (!registration.active) {
       // First install: announce once the worker is active and the app
       // can open offline. Returning visits already have an active worker.
@@ -126,17 +165,32 @@ export async function setupServiceWorker() {
 
     // Actively look for published updates instead of waiting for the
     // browser's throttled schedule: on load, whenever the app comes back
-    // to the foreground, and hourly while it stays open. A failed check
-    // is normal while offline, so it is logged, never toasted.
+    // to the foreground, when connectivity returns, and hourly while it
+    // stays open. A failed check is normal while offline, so it is
+    // logged, never toasted. After each check, release any worker left
+    // waiting so the update applies without closing the app.
     const checkForUpdate = () => {
-      registration.update().catch((error: unknown) => {
-        console.warn("[vault] Service worker update check failed:", error);
-      });
+      registration
+        .update()
+        .then(() => {
+          promoteWaitingWorker(registration, Boolean(navigator.serviceWorker.controller));
+        })
+        .catch((error: unknown) => {
+          console.warn("[vault] Service worker update check failed:", error);
+        });
     };
     checkForUpdate();
+    // The first check can race the network coming up when the installed
+    // app is resumed, or a publish still propagating; re-check shortly
+    // after load so a just-published version lands on this visit, not
+    // the next one.
+    window.setTimeout(checkForUpdate, 5_000);
+    window.setTimeout(checkForUpdate, 30_000);
     document.addEventListener("visibilitychange", () => {
       if (document.visibilityState === "visible") checkForUpdate();
     });
+    window.addEventListener("online", checkForUpdate);
+    window.addEventListener("pageshow", checkForUpdate);
     window.setInterval(checkForUpdate, UPDATE_CHECK_INTERVAL_MS);
   } catch (error) {
     reportOfflineSetupFailure(error);
