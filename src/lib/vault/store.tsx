@@ -9,6 +9,7 @@ import {
   type ReactNode,
 } from "react";
 
+import { clearAutofillIndex, syncAutofillIndex } from "./autofill";
 import { allCategories, type CategoryTidySuggestion } from "./categories";
 import { EMPTY_BACKUP_STATE } from "./backup";
 import { readBackupState, requestPersistentStorage, writeBackupState } from "./db";
@@ -124,6 +125,16 @@ export function VaultProvider({ children }: { children: ReactNode }) {
       .then((b) => setBackupState(b ?? EMPTY_BACKUP_STATE))
       .catch(() => setBackupState(EMPTY_BACKUP_STATE));
   }, []);
+
+  // Android autofill metadata index: synced to native (metadata only, no
+  // passwords/notes) whenever the vault is unlocked and accounts change —
+  // applyUnlocked covers unlock/setup/restore, and every save/delete
+  // flows through setAccounts. Never synced while locked/setup, where the
+  // empty account list would wipe the index native needs to offer locked
+  // datasets. No-op without the Android bridge (PWA/browser).
+  useEffect(() => {
+    if (status === "unlocked") syncAutofillIndex(accounts);
+  }, [status, accounts]);
 
   const refreshQuick = useCallback(async () => {
     try {
@@ -345,6 +356,7 @@ export function VaultProvider({ children }: { children: ReactNode }) {
       },
       wipe: async () => {
         await vault.wipeVault();
+        clearAutofillIndex();
         dekRef.current = null;
         setMeta(null);
         setAccounts([]);

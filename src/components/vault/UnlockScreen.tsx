@@ -21,7 +21,15 @@ import { AppLogo, PasswordInput } from "./shared";
 
 type Mode = "pin" | "password";
 
-export function UnlockScreen() {
+export function UnlockScreen({
+  contextTitle,
+  onCancel,
+}: {
+  /** Shown above the title, e.g. the Android autofill context. */
+  contextTitle?: string;
+  /** When given, a "Batal" button is offered (Android autofill). */
+  onCancel?: () => void;
+} = {}) {
   const { unlock, unlockWithPin, quick, lockReason, wipe } = useVault();
   const pinUsable = quick.pinEnabled && !quick.pinLocked;
   const [mode, setMode] = useState<Mode>(pinUsable ? "pin" : "password");
@@ -95,6 +103,11 @@ export function UnlockScreen() {
     <main className="mx-auto flex min-h-dvh w-full max-w-sm flex-col justify-center px-5 py-10 pt-safe">
       <div className="animate-rise flex flex-col items-center text-center">
         <AppLogo size="lg" />
+        {contextTitle && (
+          <p className="mt-4 rounded-full bg-primary-tint px-3 py-1 text-xs font-semibold text-primary-soft">
+            {contextTitle}
+          </p>
+        )}
         <h1 className="mt-5 text-2xl font-bold tracking-tight">My Password Vault</h1>
         <p className="mt-1 text-sm text-muted-foreground">{subtitle}</p>
       </div>
@@ -187,6 +200,11 @@ export function UnlockScreen() {
               Forgot Master Password?
             </Button>
           </>
+        )}
+        {onCancel && (
+          <Button type="button" variant="outline" className="mt-2 w-full" onClick={onCancel}>
+            Batal
+          </Button>
         )}
       </div>
 

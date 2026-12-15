@@ -1,13 +1,22 @@
 import { AlertTriangle, Loader2 } from "lucide-react";
+import { useState } from "react";
 
+import { parseAutofillParams } from "@/lib/vault/autofill";
 import { useVault, VaultProvider } from "@/lib/vault/store";
 
 import { AppShell } from "./AppShell";
+import { AutofillScreen } from "./AutofillScreen";
 import { SetupScreen } from "./SetupScreen";
 import { UnlockScreen } from "./UnlockScreen";
 
 function Gate() {
   const { status, error } = useVault();
+  // Android autofill launch (?autofill=1&…): a dedicated unlock + account
+  // picker instead of the normal app. Parsed once from the launch URL.
+  const [autofillParams] = useState(() =>
+    typeof window === "undefined" ? null : parseAutofillParams(window.location.search),
+  );
+  if (autofillParams) return <AutofillScreen params={autofillParams} />;
   if (status === "loading") return <VaultSplash />;
   if (status === "error") {
     return (

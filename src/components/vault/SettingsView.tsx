@@ -11,6 +11,7 @@ import {
   Timer,
   Trash2,
   Upload,
+  WandSparkles,
 } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { toast } from "sonner";
@@ -25,6 +26,11 @@ import {
 } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import {
+  getAndroidBridge,
+  isAutofillServiceEnabled,
+  openAutofillSettings,
+} from "@/lib/vault/autofill";
 import { backupReminder, backupReminderText, formatBackupDate } from "@/lib/vault/backup";
 import { WrongPasswordError } from "@/lib/vault/crypto";
 import { getPersistentStorageStatus, requestPersistentStorage } from "@/lib/vault/db";
@@ -185,6 +191,80 @@ function useStorageInfo() {
 
 const mb = (n?: number) => (n === undefined ? "?" : `${(n / 1024 / 1024).toFixed(1)} MB`);
 
+/**
+ * Android autofill ("isi otomatis") settings. Only rendered inside the
+ * Android app (native bridge present); the PWA/browser never sees it.
+ * Status is re-checked on mount and whenever the app regains focus, so
+ * returning from the system settings shows the fresh state.
+ */
+function AutofillSettingsPanel() {
+  const [enabled, setEnabled] = useState<boolean | null>(null);
+
+  useEffect(() => {
+    const refresh = () => setEnabled(isAutofillServiceEnabled());
+    refresh();
+    const onVisibility = () => {
+      if (document.visibilityState === "visible") refresh();
+    };
+    window.addEventListener("focus", refresh);
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      window.removeEventListener("focus", refresh);
+      document.removeEventListener("visibilitychange", onVisibility);
+    };
+  }, []);
+
+  if (!getAndroidBridge()) return null;
+
+  return (
+    <Panel>
+      <PanelTitle>Isi otomatis</PanelTitle>
+      <Row
+        icon={WandSparkles}
+        title={
+          enabled === null
+            ? "Memeriksa status isi otomatis…"
+            : enabled
+              ? "Isi otomatis aktif"
+              : "Isi otomatis belum aktif"
+        }
+        text={
+          <>
+            My Brankas bisa mengisi username dan password di aplikasi dan situs lain. Setiap
+            kali mengisi, PIN tetap diminta dulu, dan hanya akun yang cocok dengan aplikasi/situs
+            itu yang ditawarkan — akun kategori PIN tidak pernah ditawarkan.
+          </>
+        }
+      >
+        <Button variant="subtle" onClick={() => openAutofillSettings()}>
+          Buka pengaturan isi otomatis
+        </Button>
+      </Row>
+      {!enabled && (
+        <div className="pt-3 text-sm text-muted-foreground">
+          <p className="font-medium text-foreground">Cara mengaktifkan (Samsung One UI):</p>
+          <ol className="mt-1.5 list-decimal space-y-1 pl-5">
+            <li>Buka Pengaturan HP.</li>
+            <li>
+              Ketuk kolom pencarian di atas, lalu ketik “Isi otomatis”.
+            </li>
+            <li>
+              Pilih “Layanan isi otomatis” (di sebagian HP ada di Pengaturan → Manajemen umum →
+              Bahasa dan masukan → Layanan isi otomatis).
+            </li>
+            <li>Pilih My Brankas, lalu setujui peringatannya.</li>
+          </ol>
+          <p className="mt-2">
+            Tombol di atas membuka pengaturan itu langsung. Setelah aktif, ketuk kolom
+            username/password di aplikasi atau situs lain, lalu pilih akun dari My Brankas dan
+            masukkan PIN.
+          </p>
+        </div>
+      )}
+    </Panel>
+  );
+}
+
 export function SettingsView({ navigate }: { navigate?: Navigate }) {
   const { meta, accounts, setAutoLock, backupState, lock, wipe } = useVault();
   const [cpOpen, setCpOpen] = useState(false);
@@ -236,6 +316,8 @@ export function SettingsView({ navigate }: { navigate?: Navigate }) {
       </Panel>
 
       <QuickUnlockSettings />
+
+      <AutofillSettingsPanel />
 
       <Panel>
         <PanelTitle>Backup Vault</PanelTitle>
