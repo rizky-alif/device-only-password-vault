@@ -6,7 +6,7 @@ interface VaultDB extends DBSchema {
   /** Vault meta plus the non-secret backup-state record. */
   meta: { key: string; value: VaultMeta | BackupState };
   records: { key: string; value: EncryptedRecord };
-  /** Device-only quick unlock (PIN / biometrics). Never exported. */
+  /** Device-only quick unlock (PIN). Never exported. */
   quick: { key: string; value: QuickUnlockRecord };
 }
 

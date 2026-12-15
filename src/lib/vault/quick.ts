@@ -1,12 +1,4 @@
-import {
-  generateDeviceKey,
-  importDek,
-  unlockDekWithPin,
-  unlockDekWithPrf,
-  withRawDek,
-  wrapDekWithPin,
-  wrapDekWithPrf,
-} from "./crypto";
+import { generateDeviceKey, importDek, unlockDekWithPin, withRawDek, wrapDekWithPin } from "./crypto";
 import * as db from "./db";
 import type { QuickUnlockRecord, QuickUnlockStatus } from "./types";
 import { openWithDek, readVaultMeta, type UnlockedVault } from "./vault";
@@ -48,41 +40,47 @@ export const EMPTY_QUICK_STATUS: QuickUnlockStatus = {
   pinEnabled: false,
   pinLocked: false,
   pinAttemptsLeft: MAX_PIN_ATTEMPTS,
-  biometricEnabled: false,
 };
 
-export async function getQuickStatus(): Promise<QuickUnlockStatus> {
+/**
+ * Read the quick-unlock record, cleaning up legacy biometric data.
+ * Biometric unlock was removed 2026-12-15 (the user's fingerprint sensor
+ * stopped working; PIN + Master Password are the unlock paths now), so a
+ * `biometric` field left by an older version is dropped here — the PIN
+ * wrapper and device key are kept untouched, and a record that only held
+ * biometric data is cleared entirely. This never locks anyone out: the
+ * Master Password always works, and an existing PIN keeps working.
+ */
+async function readRecord(): Promise<QuickUnlockRecord | undefined> {
   const rec = await db.readQuick();
+  if (!rec) return undefined;
+  if (!("biometric" in rec)) return rec;
+  const { biometric: _legacy, ...clean } = rec as QuickUnlockRecord & { biometric?: unknown };
+  if (clean.pin) await db.writeQuick(clean);
+  else await db.clearQuick();
+  return clean.pin ? clean : undefined;
+}
+
+export async function getQuickStatus(): Promise<QuickUnlockStatus> {
+  const rec = await readRecord();
   if (!rec) return EMPTY_QUICK_STATUS;
   const failed = rec.pin?.failedAttempts ?? 0;
   return {
     pinEnabled: Boolean(rec.pin),
     pinLocked: Boolean(rec.pin) && failed >= MAX_PIN_ATTEMPTS,
     pinAttemptsLeft: Math.max(0, MAX_PIN_ATTEMPTS - failed),
-    biometricEnabled: Boolean(rec.biometric),
   };
 }
 
-export async function getBiometricCredential() {
-  const rec = await db.readQuick();
-  return rec?.biometric ? { credentialId: rec.biometric.credentialId, prfSalt: rec.biometric.prfSalt } : null;
-}
-
 async function ensureRecord(): Promise<QuickUnlockRecord> {
-  const existing = await db.readQuick();
+  const existing = await readRecord();
   if (existing) return existing;
-  return { id: "quick", deviceKey: await generateDeviceKey(), pin: null, biometric: null };
+  return { id: "quick", deviceKey: await generateDeviceKey(), pin: null };
 }
 
 async function saveOrClear(rec: QuickUnlockRecord) {
-  if (!rec.pin && !rec.biometric) await db.clearQuick();
+  if (!rec.pin) await db.clearQuick();
   else await db.writeQuick(rec);
-}
-
-/** Check the Master Password without unlocking (throws WrongPasswordError). */
-export async function verifyMasterPassword(password: string) {
-  const meta = await readVaultMeta();
-  await withRawDek(password, meta.kdf, meta.wrappedDek, async () => undefined);
 }
 
 /** Set or replace the PIN. Requires the Master Password (throws WrongPasswordError). */
@@ -97,7 +95,7 @@ export async function setPin(masterPassword: string, pin: string) {
 }
 
 export async function removePin() {
-  const rec = await db.readQuick();
+  const rec = await readRecord();
   if (rec) await saveOrClear({ ...rec, pin: null });
 }
 
@@ -106,7 +104,7 @@ export async function removePin() {
  * the app mid-check can't be used to get unlimited tries.
  */
 export async function unlockWithPin(pin: string): Promise<UnlockedVault> {
-  const rec = await db.readQuick();
+  const rec = await readRecord();
   if (!rec?.pin) throw new QuickUnlockUnavailableError("PIN");
   if (rec.pin.failedAttempts >= MAX_PIN_ATTEMPTS) throw new PinLockedError();
   if (!isValidPin(pin)) throw new InvalidPinError();
@@ -127,7 +125,7 @@ export async function unlockWithPin(pin: string): Promise<UnlockedVault> {
 }
 
 export async function resetPinAttempts() {
-  const rec = await db.readQuick();
+  const rec = await readRecord();
   if (rec?.pin && rec.pin.failedAttempts !== 0) {
     await db.writeQuick({ ...rec, pin: { ...rec.pin, failedAttempts: 0 } });
   }
@@ -150,30 +148,4 @@ export async function unlockWithMasterPassword(password: string, newPin?: string
   });
   await resetPinAttempts();
   return openWithDek(dek, meta);
-}
-
-/** Store the DEK wrapped by a WebAuthn PRF secret. Requires the Master Password. */
-export async function setBiometric(
-  masterPassword: string,
-  cred: { credentialId: string; prfSalt: string },
-  prfOutput: Uint8Array<ArrayBuffer>,
-) {
-  const meta = await readVaultMeta();
-  await withRawDek(masterPassword, meta.kdf, meta.wrappedDek, async (raw) => {
-    const rec = await ensureRecord();
-    const wrappedDek = await wrapDekWithPrf(raw, prfOutput, rec.deviceKey);
-    await db.writeQuick({ ...rec, biometric: { ...cred, wrappedDek, createdAt: Date.now() } });
-  });
-}
-
-export async function removeBiometric() {
-  const rec = await db.readQuick();
-  if (rec) await saveOrClear({ ...rec, biometric: null });
-}
-
-export async function unlockWithPrf(prfOutput: Uint8Array<ArrayBuffer>): Promise<UnlockedVault> {
-  const rec = await db.readQuick();
-  if (!rec?.biometric) throw new QuickUnlockUnavailableError("Biometric unlock");
-  const dek = await unlockDekWithPrf(prfOutput, rec.biometric.wrappedDek, rec.deviceKey);
-  return openWithDek(dek);
 }

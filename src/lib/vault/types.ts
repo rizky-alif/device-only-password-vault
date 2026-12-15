@@ -86,20 +86,10 @@ export type QuickUnlockRecord = {
     wrappedDek: EncryptedBlob;
     failedAttempts: number;
   } | null;
-  biometric: {
-    /** base64url WebAuthn credential id */
-    credentialId: string;
-    /** base64 PRF salt passed to the authenticator */
-    prfSalt: string;
-    /** DEK wrapped by the PRF-derived key, then sealed with deviceKey */
-    wrappedDek: EncryptedBlob;
-    createdAt: number;
-  } | null;
 };
 
 export type QuickUnlockStatus = {
   pinEnabled: boolean;
   pinLocked: boolean;
   pinAttemptsLeft: number;
-  biometricEnabled: boolean;
 };

@@ -71,7 +71,7 @@ export async function readVaultMeta(): Promise<VaultMeta> {
   return meta;
 }
 
-/** Decrypt all records with an already-unwrapped DEK (Master Password, PIN or biometrics). */
+/** Decrypt all records with an already-unwrapped DEK (Master Password or PIN). */
 export async function openWithDek(dek: CryptoKey, meta?: VaultMeta): Promise<UnlockedVault> {
   const m = meta ?? (await readVaultMeta());
   const records = await db.readRecords();

@@ -42,12 +42,9 @@ vi.mock("@/lib/vault/store", () => ({
       pinEnabled: false,
       pinLocked: false,
       pinAttemptsLeft: 5,
-      biometricEnabled: false,
     },
     setPin: vi.fn(async () => {}),
     removePin: vi.fn(async () => {}),
-    setBiometric: vi.fn(async () => {}),
-    removeBiometric: vi.fn(async () => {}),
   }),
 }));
 

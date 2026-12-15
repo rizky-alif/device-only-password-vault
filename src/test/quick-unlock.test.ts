@@ -3,20 +3,17 @@ import "fake-indexeddb/auto";
 
 import { beforeEach, describe, expect, it } from "vitest";
 
-import { generateDeviceKey, QuickUnlockBrokenError, unlockDekWithPrf, wrapDekWithPrf, WrongPasswordError } from "@/lib/vault/crypto";
-import { __resetDbForTests, readQuick, wipeVault } from "@/lib/vault/db";
-import { randomBytes } from "@/lib/vault/encoding";
+import { WrongPasswordError } from "@/lib/vault/crypto";
+import { __resetDbForTests, readQuick, wipeVault, writeQuick } from "@/lib/vault/db";
 import {
   getQuickStatus,
   IncorrectPinError,
   InvalidPinError,
   MAX_PIN_ATTEMPTS,
   PinLockedError,
-  setBiometric,
   setPin,
   unlockWithMasterPassword,
   unlockWithPin,
-  unlockWithPrf,
 } from "@/lib/vault/quick";
 import { exportBackup, restoreBackup, saveAccount, setupVault } from "@/lib/vault/vault";
 
@@ -127,20 +124,36 @@ describe("quick unlock and backups", () => {
   });
 });
 
-describe("biometric quick unlock", () => {
-  it("unlocks only with the same authenticator secret", async () => {
+describe("legacy biometric data cleanup", () => {
+  // Biometric unlock was removed 2026-12-15. A quick record written by an
+  // older version may still carry a `biometric` field; reading it must drop
+  // that field without touching the PIN wrapper or locking anyone out.
+  it("drops a legacy biometric field and keeps PIN unlock working", async () => {
     await vaultWithAccount();
-    const prf = randomBytes(32);
-    await setBiometric(MASTER, { credentialId: "cred", prfSalt: "c2FsdA==" }, prf.slice());
-    expect((await getQuickStatus()).biometricEnabled).toBe(true);
-    expect((await unlockWithPrf(prf)).accounts).toHaveLength(1);
-    await expect(unlockWithPrf(randomBytes(32))).rejects.toBeInstanceOf(QuickUnlockBrokenError);
+    await setPin(MASTER, PIN);
+    const rec = await readQuick();
+    await writeQuick({
+      ...rec!,
+      biometric: { credentialId: "cred", prfSalt: "c2FsdA==", wrappedDek: { iv: "aXY=", ct: "Y3Q=" }, createdAt: 1 },
+    } as never);
+    expect((await getQuickStatus()).pinEnabled).toBe(true);
+    const cleaned = await readQuick();
+    expect(cleaned && "biometric" in cleaned).toBe(false);
+    expect((await unlockWithPin(PIN)).accounts).toHaveLength(1);
   });
 
-  it("needs this device's key as well as the biometric secret", async () => {
-    const raw = randomBytes(32);
-    const prf = randomBytes(32);
-    const wrapped = await wrapDekWithPrf(raw, prf, await generateDeviceKey());
-    await expect(unlockDekWithPrf(prf, wrapped, await generateDeviceKey())).rejects.toBeInstanceOf(QuickUnlockBrokenError);
+  it("clears a record that only held biometric data; Master Password still unlocks", async () => {
+    await vaultWithAccount();
+    await setPin(MASTER, PIN);
+    const rec = await readQuick();
+    await writeQuick({
+      id: "quick",
+      deviceKey: rec!.deviceKey,
+      pin: null,
+      biometric: { credentialId: "cred", prfSalt: "c2FsdA==", wrappedDek: { iv: "aXY=", ct: "Y3Q=" }, createdAt: 1 },
+    } as never);
+    expect((await getQuickStatus()).pinEnabled).toBe(false);
+    expect(await readQuick()).toBeUndefined();
+    expect((await unlockWithMasterPassword(MASTER)).accounts).toHaveLength(1);
   });
 });

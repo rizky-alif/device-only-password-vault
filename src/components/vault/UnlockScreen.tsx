@@ -1,5 +1,5 @@
-import { Fingerprint, KeyRound, Loader2, LockKeyhole } from "lucide-react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { KeyRound, Loader2, LockKeyhole } from "lucide-react";
+import { useEffect, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -13,7 +13,6 @@ import { Label } from "@/components/ui/label";
 import { QuickUnlockBrokenError, WrongPasswordError } from "@/lib/vault/crypto";
 import { IncorrectPinError, isValidPin, PinLockedError } from "@/lib/vault/quick";
 import { useVault } from "@/lib/vault/store";
-import { BiometricError } from "@/lib/vault/webauthn";
 
 import { ConfirmDialog } from "./ConfirmDialog";
 import { PinInput } from "./PinInput";
@@ -23,52 +22,22 @@ import { AppLogo, PasswordInput } from "./shared";
 type Mode = "pin" | "password";
 
 export function UnlockScreen() {
-  const { unlock, unlockWithPin, unlockWithBiometric, quick, lockReason, wipe } = useVault();
+  const { unlock, unlockWithPin, quick, lockReason, wipe } = useVault();
   const pinUsable = quick.pinEnabled && !quick.pinLocked;
   const [mode, setMode] = useState<Mode>(pinUsable ? "pin" : "password");
   const [pw, setPw] = useState("");
   const [pin, setPin] = useState("");
-  const [busy, setBusy] = useState<null | "password" | "pin" | "bio">(null);
+  const [busy, setBusy] = useState<null | "password" | "pin">(null);
   const [error, setError] = useState<string | null>(null);
   const [shake, setShake] = useState(0);
   const [forgotOpen, setForgotOpen] = useState(false);
   const [resetPinOpen, setResetPinOpen] = useState(false);
   const [restoreOpen, setRestoreOpen] = useState(false);
   const [wipeOpen, setWipeOpen] = useState(false);
-  const autoTried = useRef(false);
 
   useEffect(() => {
     if (!pinUsable && mode === "pin") setMode("password");
   }, [pinUsable, mode]);
-
-  const tryBiometric = useCallback(
-    async (silent: boolean) => {
-      if (busy) return;
-      setBusy("bio");
-      if (!silent) setError(null);
-      try {
-        await unlockWithBiometric();
-      } catch (e) {
-        setBusy(null);
-        // Automatic fallback: stay on PIN / Master Password.
-        if (silent && e instanceof BiometricError) return;
-        if (e instanceof BiometricError && e.kind === "cancelled") {
-          setError(pinUsable ? "Biometrics cancelled. Enter your PIN instead." : "Biometrics cancelled. Use your Master Password.");
-        } else {
-          setError(e instanceof Error ? e.message : "Biometric unlock failed.");
-        }
-      }
-    },
-    [busy, unlockWithBiometric, pinUsable],
-  );
-
-  // Offer biometrics right away when the app is opened (not after a manual lock).
-  useEffect(() => {
-    if (autoTried.current || !quick.biometricEnabled || lockReason === "manual") return;
-    if (document.visibilityState !== "visible") return;
-    autoTried.current = true;
-    void tryBiometric(true);
-  }, [quick.biometricEnabled, lockReason, tryBiometric]);
 
   const submitPin = async (value: string) => {
     if (!isValidPin(value) || busy) return;
@@ -137,7 +106,7 @@ export function UnlockScreen() {
             <div key={shake} className={shake ? "animate-shake" : undefined}>
               <PinInput
                 label="6-digit PIN"
-                autoFocus={!quick.biometricEnabled}
+                autoFocus
                 value={pin}
                 disabled={busy !== null}
                 invalid={Boolean(error)}
@@ -163,7 +132,7 @@ export function UnlockScreen() {
             </Label>
             <PasswordInput
               id="unlock-pw"
-              autoFocus={!quick.biometricEnabled}
+              autoFocus
               placeholder="Master Password"
               value={pw}
               onChange={(e) => {
@@ -195,19 +164,6 @@ export function UnlockScreen() {
           </Button>
         )}
 
-        {quick.biometricEnabled && (
-          <Button
-            type="button"
-            size="lg"
-            variant="subtle"
-            className="w-full"
-            disabled={busy !== null}
-            onClick={() => tryBiometric(false)}
-          >
-            {busy === "bio" ? <Loader2 className="animate-spin" /> : <Fingerprint />}
-            {busy === "bio" ? "Waiting for biometrics…" : "Unlock with biometrics"}
-          </Button>
-        )}
       </div>
 
       <div className="mt-4 flex flex-col items-center gap-1">
@@ -241,8 +197,7 @@ export function UnlockScreen() {
           <DialogHeader>
             <DialogTitle>Forgot your Master Password?</DialogTitle>
             <DialogDescription>
-              Your Master Password is never stored, so it cannot be recovered or reset — not even with your PIN
-              or biometrics. You can restore an encrypted backup (you will need that backup's password), or erase
+              Your Master Password is never stored, so it cannot be recovered or reset — not even with your PIN. You can restore an encrypted backup (you will need that backup's password), or erase
               this vault and start over.
             </DialogDescription>
           </DialogHeader>

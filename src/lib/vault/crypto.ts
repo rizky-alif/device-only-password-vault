@@ -167,11 +167,10 @@ export async function withRawDek<T>(
 }
 
 /* ------------------------------------------------------------------ */
-/* Quick unlock (PIN / biometrics) — device-only extra wrappers of DEK */
+/* Quick unlock (PIN) — device-only extra wrapper of DEK */
 /* ------------------------------------------------------------------ */
 
 const PIN_AAD = new TextEncoder().encode("mpv:pin:v1");
-const BIO_AAD = new TextEncoder().encode("mpv:bio:v1");
 const DEVICE_AAD = new TextEncoder().encode("mpv:device:v1");
 
 export class WrongPinError extends Error {
@@ -239,45 +238,6 @@ export async function unlockDekWithPin(
     raw = await decryptBytes(kek, inner, PIN_AAD);
   } catch {
     throw new WrongPinError();
-  }
-  return importRawAsDek(raw);
-}
-
-/** Turn a WebAuthn PRF output (secret from the device's authenticator) into an AES key. */
-async function prfKek(prf: Uint8Array<ArrayBuffer>) {
-  if (prf.byteLength < 32) throw new QuickUnlockBrokenError("Biometric key is too short");
-  const base = await crypto.subtle.importKey("raw", prf, "HKDF", false, ["deriveKey"]);
-  return crypto.subtle.deriveKey(
-    { name: "HKDF", hash: "SHA-256", salt: new Uint8Array(32), info: BIO_AAD },
-    base,
-    { name: "AES-GCM", length: 256 },
-    false,
-    ["encrypt", "decrypt"],
-  );
-}
-
-export async function wrapDekWithPrf(
-  raw: Uint8Array<ArrayBuffer>,
-  prf: Uint8Array<ArrayBuffer>,
-  deviceKey: CryptoKey,
-) {
-  const kek = await prfKek(prf);
-  const inner = await encryptBytes(kek, raw, BIO_AAD);
-  return seal(deviceKey, inner);
-}
-
-export async function unlockDekWithPrf(
-  prf: Uint8Array<ArrayBuffer>,
-  wrapped: EncryptedBlob,
-  deviceKey: CryptoKey,
-) {
-  const inner = await unseal(deviceKey, wrapped);
-  const kek = await prfKek(prf);
-  let raw: Uint8Array<ArrayBuffer>;
-  try {
-    raw = await decryptBytes(kek, inner, BIO_AAD);
-  } catch {
-    throw new QuickUnlockBrokenError("Biometric unlock failed. Use your PIN or Master Password.");
   }
   return importRawAsDek(raw);
 }
