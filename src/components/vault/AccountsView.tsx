@@ -32,18 +32,20 @@ export function AccountsView({
         title={category ?? "All Accounts"}
         subtitle={`${accounts.length} saved account${accounts.length === 1 ? "" : "s"}`}
         action={
-          <div className="flex shrink-0 flex-wrap justify-end gap-2">
-            <Button variant="subtle" onClick={() => navigate({ name: "photo" })}>
-            <Camera /> <span className="hidden sm:inline">Tambah dari foto</span>
-            <span className="sm:hidden">Dari foto</span>
-          </Button>
-          <Button variant="subtle" onClick={() => navigate({ name: "paste" })}>
+          <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:shrink-0 sm:flex-wrap sm:justify-end">
+            <Button variant="subtle" className="w-full sm:w-auto" onClick={() => navigate({ name: "photo" })}>
+              <Camera /> <span className="hidden sm:inline">Tambah dari foto</span>
+              <span className="sm:hidden">Dari foto</span>
+            </Button>
+            <Button variant="subtle" className="w-full sm:w-auto" onClick={() => navigate({ name: "paste" })}>
               <ClipboardPaste /> <span className="hidden sm:inline">Tambah dari teks</span>
               <span className="sm:hidden">Dari teks</span>
             </Button>
-            <Button onClick={() => navigate(category ? { name: "form", category } : { name: "form" })}>
-              <Plus /> <span className="hidden sm:inline">Add Account</span>
-              <span className="sm:hidden">Add</span>
+            <Button
+              className="col-span-2 w-full sm:col-span-1 sm:w-auto"
+              onClick={() => navigate(category ? { name: "form", category } : { name: "form" })}
+            >
+              <Plus /> Add Account
             </Button>
           </div>
         }

@@ -39,21 +39,21 @@ export function Dashboard({
 
   return (
     <div className="space-y-5">
-      <div className="flex items-end justify-between gap-3">
-        <div>
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+        <div className="min-w-0">
           <p className="text-sm text-muted-foreground">{greeting()}</p>
           <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">Your vault</h1>
         </div>
-        <div className="flex shrink-0 flex-wrap justify-end gap-2">
-          <Button variant="subtle" onClick={() => navigate({ name: "photo" })}>
+        <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:shrink-0 sm:flex-wrap sm:justify-end">
+          <Button variant="subtle" className="w-full sm:w-auto" onClick={() => navigate({ name: "photo" })}>
             <Camera /> <span className="hidden sm:inline">Tambah dari foto</span>
             <span className="sm:hidden">Dari foto</span>
           </Button>
-          <Button variant="subtle" onClick={() => navigate({ name: "paste" })}>
+          <Button variant="subtle" className="w-full sm:w-auto" onClick={() => navigate({ name: "paste" })}>
             <ClipboardPaste /> <span className="hidden sm:inline">Tambah dari teks</span>
             <span className="sm:hidden">Dari teks</span>
           </Button>
-          <Button onClick={() => navigate({ name: "form" })}>
+          <Button className="col-span-2 w-full sm:col-span-1 sm:w-auto" onClick={() => navigate({ name: "form" })}>
             <Plus /> Add Account
           </Button>
         </div>
