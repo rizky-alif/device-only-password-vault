@@ -156,6 +156,51 @@ describe("matchAccounts by package", () => {
     ).toEqual(["gm"]);
   });
 
+  it("matches Indonesian public services (Mobile JKN regression, 2026-12-16)", () => {
+    const jkn = account({ id: "jkn", name: "Akun JKN BPJS" });
+    const gmail = account({ id: "gmail", name: "Gmail utama", category: "Email" });
+    expect(ids(matchAccounts([jkn, gmail], { packageName: "app.bpjs.mobile" }))).toEqual(["jkn"]);
+    expect(
+      ids(matchAccounts([jkn], { packageName: "com.android.chrome", webDomain: "bpjs-kesehatan.go.id" })),
+    ).toEqual(["jkn"]);
+    expect(
+      matchAccounts([jkn], { packageName: "com.android.chrome", webDomain: "bpjs-kesehatan.go.id.evil.com" }),
+    ).toEqual([]);
+    const pin = account({ id: "pinjkn", name: "PIN JKN", category: "PIN", password: "483920" });
+    expect(matchAccounts([pin], { packageName: "app.bpjs.mobile" })).toEqual([]);
+    expect(
+      ids(matchAccounts([account({ id: "pln", name: "PLN Mobile" })], { packageName: "com.icon.pln123" })),
+    ).toEqual(["pln"]);
+    expect(
+      ids(
+        matchAccounts([account({ id: "mp", name: "MyPertamina" })], {
+          packageName: "com.dafturn.mypertamina",
+        }),
+      ),
+    ).toEqual(["mp"]);
+    expect(
+      ids(
+        matchAccounts([account({ id: "ts", name: "MyTelkomsel" })], {
+          packageName: "com.telkomsel.telkomselcm",
+        }),
+      ),
+    ).toEqual(["ts"]);
+    expect(
+      ids(
+        matchAccounts([account({ id: "paspor", name: "M-Paspor" })], {
+          packageName: "id.go.imigrasi.paspor_online",
+        }),
+      ),
+    ).toEqual(["paspor"]);
+    expect(
+      ids(
+        matchAccounts([account({ id: "ikd", name: "IKD Dukcapil" })], {
+          packageName: "gov.dukcapil.mobile_id",
+        }),
+      ),
+    ).toEqual(["ikd"]);
+  });
+
   it("unknown packages and browsers without a domain match nothing", () => {
     const ig = account({ name: "Instagram", url: "https://instagram.com" });
     expect(matchAccounts([ig], { packageName: "com.contoh.instagram.palsu" })).toEqual([]);

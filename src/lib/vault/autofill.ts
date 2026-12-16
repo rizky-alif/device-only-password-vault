@@ -316,6 +316,15 @@ const SERVICES: Record<string, Service> = {
   jago: { names: ["jago", "bank jago"], domains: ["jago.com"] },
   seabank: { names: ["seabank"], domains: ["seabank.co.id"] },
   btn: { names: ["btn"], domains: ["btn.co.id"] },
+  // Indonesian public services (package names verified on Google Play
+  // listings, 2026-12-16, after the user's Mobile JKN test offered
+  // nothing because the package was unknown here).
+  bpjs: { names: ["bpjs", "jkn"], domains: ["bpjs-kesehatan.go.id"] },
+  pln: { names: ["pln"], domains: ["pln.co.id"] },
+  pertamina: { names: ["pertamina", "mypertamina"], domains: ["pertamina.com", "mypertamina.id"] },
+  telkomsel: { names: ["telkomsel", "mytelkomsel"], domains: ["telkomsel.com"] },
+  mpaspor: { names: ["paspor", "m-paspor", "mpaspor", "imigrasi"], domains: ["imigrasi.go.id"] },
+  ikd: { names: ["ikd", "dukcapil", "ktp digital"], domains: ["dukcapil.kemendagri.go.id"] },
 };
 
 /** Service for a web domain, by longest known-domain suffix match. */
@@ -369,6 +378,12 @@ const PACKAGE_SERVICES: Record<string, string> = {
   "com.amazon.mshop.android.shopping": "amazon",
   "com.roblox.client": "roblox",
   "com.valvesoftware.android.steam.community": "steam",
+  "app.bpjs.mobile": "bpjs",
+  "com.icon.pln123": "pln",
+  "com.dafturn.mypertamina": "pertamina",
+  "com.telkomsel.telkomselcm": "telkomsel",
+  "id.go.imigrasi.paspor_online": "mpaspor",
+  "gov.dukcapil.mobile_id": "ikd",
 };
 
 // Browsers ask on behalf of websites: without a web domain they match
